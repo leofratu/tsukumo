@@ -1,0 +1,124 @@
+# Vigia de Asistente Core.
+#
+# Consulta /v1/health de Core (puerto 8443, certificado propio) y avisa al
+# telefono cuando Core deja de responder durante 3 minutos seguidos, o cuando
+# vuelve y lleva 2 minutos seguido bien.
+#
+# No detecta que se apague el equipo completo ni que se caiga internet: HA y
+# Core corren en el mismo equipo. Tampoco detecta una tablet desconectada.
+#
+# La URL de salud y el telefono vienen de secrets.yaml (asistente_core_salud_url y
+# asistente_telefono, ver secrets.example.yaml).
+#
+# Un deploy normal de Core (menos de 1 minuto) no genera aviso.
+
+rest:
+  - resource: !secret asistente_core_salud_url
+    verify_ssl: false
+    scan_interval: 60
+    timeout: 10
+    binary_sensor:
+      - name: "Asistente Core"
+        unique_id: asistente_core_salud
+        device_class: connectivity
+        value_template: >-
+          {{ 'on' if value_json.ok is sameas true and value_json.version is defined else '' }}
+
+template:
+  # Un solo temporizador para todos los estados malos: la fuente ausente,
+  # off, unavailable y unknown cuentan como caida. delay_on espera 3 minutos
+  # antes de encender y delay_off espera 2 minutos antes de apagarse.
+  - binary_sensor:
+      - name: "Asistente Core caido"
+        unique_id: asistente_core_caido
+        device_class: problem
+        state: "{{ not is_state('binary_sensor.asistente_core', 'on') }}"
+        delay_on: "00:03:00"
+        delay_off: "00:02:00"
+
+input_boolean:
+  asistente_vigia_caida_avisada:
+    name: "Tsukumo vigia: caida avisada"
+    icon: mdi:bell-alert
+
+automation:
+  - id: asistente_vigia_caida
+    alias: "Asistente: avisar si Core no responde"
+    description: >-
+      Concilia binary_sensor.asistente_core_caido con el input_boolean de aviso.
+      Avisa la caida si el sensor esta on, el flag apagado y Core no esta on;
+      avisa la vuelta si el sensor esta off, el flag prendido y Core esta on.
+      Antes de cada envio exige que la entidad del telefono exista y no este
+      unavailable, para no perder el aviso si falta: en ese caso corta con
+      error y deja el flag intacto. Con unknown o unavailable en el sensor o
+      en el flag no hace nada; unknown si vale para el telefono, que es su
+      estado normal antes del primer envio. Cada minuto vuelve a mirar el
+      estado actual, asi que un notify que falla se reintenta al minuto
+      siguiente, sin waits ni avisos en cola.
+    mode: single
+    max_exceeded: silent
+    trace:
+      stored_traces: 0
+    variables:
+      telefono: !secret asistente_telefono
+    triggers:
+      - trigger: state
+        entity_id: binary_sensor.asistente_core_caido
+      - trigger: time_pattern
+        minutes: "/1"
+    actions:
+      # notify.send_message propaga el error del push (500, 429, timeout), asi
+      # que el flag solo cambia si el aviso se entrego. El servicio viejo
+      # notify.mobile_app_iphone se traga ese error y pierde el aviso.
+      # La entidad del telefono esta una sola vez en variables.telefono y sale de
+      # secrets.yaml: confirma la real de tu telefono. Si la entidad no existe
+      # o esta unavailable, el envio terminaria sin error y sin avisar, asi
+      # que se corta antes de cada notify para que el flag quede intacto.
+      - if:
+          - condition: template
+            value_template: >-
+              {{ is_state('binary_sensor.asistente_core_caido', 'on')
+                 and is_state('input_boolean.asistente_vigia_caida_avisada', 'off')
+                 and not is_state('binary_sensor.asistente_core', 'on') }}
+        then:
+          - if:
+              - condition: template
+                value_template: >-
+                  {{ states[telefono] is none
+                     or is_state(telefono, 'unavailable') }}
+            then:
+              - stop: "La entidad del telefono no esta disponible; se reintenta."
+                error: true
+          - action: notify.send_message
+            target:
+              entity_id: "{{ telefono }}"
+            data:
+              title: "Tsukumo"
+              message: "Tsukumo no responde desde hace al menos 3 minutos."
+          - action: input_boolean.turn_on
+            target:
+              entity_id: input_boolean.asistente_vigia_caida_avisada
+      - if:
+          - condition: template
+            value_template: >-
+              {{ is_state('binary_sensor.asistente_core_caido', 'off')
+                 and is_state('input_boolean.asistente_vigia_caida_avisada', 'on')
+                 and is_state('binary_sensor.asistente_core', 'on') }}
+        then:
+          - if:
+              - condition: template
+                value_template: >-
+                  {{ states[telefono] is none
+                     or is_state(telefono, 'unavailable') }}
+            then:
+              - stop: "La entidad del telefono no esta disponible; se reintenta."
+                error: true
+          - action: notify.send_message
+            target:
+              entity_id: "{{ telefono }}"
+            data:
+              title: "Tsukumo"
+              message: "Tsukumo volvió."
+          - action: input_boolean.turn_off
+            target:
+              entity_id: input_boolean.asistente_vigia_caida_avisada

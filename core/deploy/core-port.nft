@@ -1,0 +1,32 @@
+# Ejemplo para Debian 12 (nftables 1.0.6, kernel 6.1). No está aplicado.
+# No usa destroy: esa orden pide nftables >= 1.0.7 y kernel >= 6.3.
+# El patrón portable es declarar la tabla y vaciarla con flush.
+# Sustituye <IP_DE_LA_TABLET>, <IP_LAN_DE_CORE> y <MAC_DE_LA_TABLET>
+# y recién entonces: nft -f core-port.nft
+#
+# El 8443 de Core es solo el destino <IP_LAN_DE_CORE>. Un drop de
+# "tcp dport 8443" sin destino también corta otros servicios del host
+# que usan 8443 hacia otra dirección (en este Debian, Tailscale).
+# iif "lo" accept va primero para no cortar el loopback.
+#
+# IPv6 de la tablet, elige una:
+# - IPv6 fija: cambia la regla ether por
+#   ip6 saddr <IPV6_DE_LA_TABLET> tcp dport { 22, 443, 8123 } drop
+# - Sin IPv6 fija (SLAAC o link-local): deja ether saddr <MAC_DE_LA_TABLET>.
+#   La MAC es un placeholder; hay que poner la de la tablet.
+# Home Assistant puede escuchar solo en 127.0.0.1. Esta regla igual le corta
+# a la tablet el SSH (22), el HTTPS (443) y Home Assistant (8123), por IPv4 y por IPv6.
+
+table inet nucleo
+flush table inet nucleo
+
+table inet nucleo {
+  chain input {
+    type filter hook input priority -10; policy accept;
+    iif "lo" accept
+    tcp dport 8443 ip saddr <IP_DE_LA_TABLET> ip daddr <IP_LAN_DE_CORE> accept
+    tcp dport 8443 ip daddr <IP_LAN_DE_CORE> drop
+    ip saddr <IP_DE_LA_TABLET> tcp dport { 22, 443, 8123 } drop
+    ether saddr <MAC_DE_LA_TABLET> meta nfproto ipv6 tcp dport { 22, 443, 8123 } drop
+  }
+}

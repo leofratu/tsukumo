@@ -1,0 +1,2726 @@
+# Control del televisor para Asistente (PoC HA 2026.12.1).
+# Ver ha/README.md. No contiene secretos ni nombres reales de dispositivos.
+#
+# Seis scripts agrupan el control remoto completo. Todo comando webOS es una
+# constante en este archivo: el LLM nunca elige un comando, una URI ni un payload.
+#
+# Ningun script declara variables de nivel superior: todo valor se calcula en un
+# primer paso `- variables:` dentro de `sequence:`. HA 2026.12.1 no vuelve a
+# renderizar una variable de script cuyo nombre ya venga en los datos de la
+# llamada, asi que un tool call con claves extra no puede saltarse la lista
+# blanca, la URL fija, el tope de texto ni forzar el resultado.
+
+input_boolean:
+  # Se enciende en la misma pasada STARTED que las automatizaciones, sin orden
+  # garantizado frente a la de Wake-on-LAN: los 15 reintentos de turn_on lo
+  # absorben. Sirve para saber si HA ya termino de arrancar: una peticion que
+  # llegue antes se puede guardar y lanzar cuando se encienda, sin esperar
+  # dentro de un script durante el arranque. Apagado al iniciar.
+  asistente_tele_ha_iniciado:
+    name: Tsukumo tele HA iniciado
+    initial: false
+    icon: mdi:television-check
+
+input_text:
+  # Guarda "media_player.tele|media_player.altavoz|salida_previa|visto|apagada"
+  # solo cuando un script nuestro conecta el altavoz. `salida_previa` vacia
+  # significa que no se conoce (se devuelve tv_speaker); `visto` y `apagada`
+  # son 1/0. Un valor viejo de dos campos o corrupto se trata como sin previa
+  # ni marcas. Sin `initial`, Home Assistant restaura el valor entre reinicios.
+  asistente_tele_conexion:
+    name: Tsukumo tele conexion
+    max: 255
+    icon: mdi:bluetooth-connect
+
+automation:
+  # Marca el final del arranque de HA sin retardo, para que lo que quedo
+  # pendiente durante el arranque se pueda lanzar.
+  - id: asistente_tele_marcar_inicio
+    alias: "Asistente: marcar televisor listo al iniciar HA"
+    description: >-
+      Enciende input_boolean.asistente_tele_ha_iniciado en la misma pasada STARTED
+      que el resto de automatizaciones; quien difiera una peticion hasta el
+      fin del arranque lo lee, para no esperar dentro de un script.
+    mode: single
+    triggers:
+      - trigger: homeassistant
+        event: start
+    actions:
+      - action: input_boolean.turn_on
+        target:
+          entity_id: input_boolean.asistente_tele_ha_iniciado
+
+  # Devuelve el sonido cuando la tele salio de YouTube con un altavoz que
+  # conecto un script nuestro y se queda unos segundos en otra app o entrada,
+  # o cuando se enciende fuera de YouTube despues de apagarse con el altavoz
+  # puesto. Nunca enciende la tele ni toca un altavoz que no anoto
+  # input_text.asistente_tele_conexion. El ayudante guarda
+  # "tele|altavoz|salida_previa|visto_youtube|apagada_con_altavoz"; un valor
+  # viejo de dos campos o corrupto se trata como sin salida previa ni marcas.
+  - id: asistente_tele_volver_sonido
+    alias: "Asistente: devolver el sonido al salir de YouTube"
+    description: >-
+      Si la tele estuvo en YouTube con un altavoz que conecto un script nuestro
+      y pasa a otra app o entrada, o si se enciende fuera de YouTube despues de
+      apagarse con el altavoz puesto, espera unos segundos y devuelve el sonido
+      a la salida que habia antes (tv_speaker si no se conoce) y suelta el
+      altavoz. Quedarse encendida sin fuente no es una app nueva: solo se
+      devuelve cuando aparece una fuente valida distinta de YouTube. Los cortes
+      breves de estado o fuente no borran la marca. Si al cumplirse la espera
+      hay un script nuestro corriendo, reevalua cuando termina o en el
+      siguiente cambio.
+    mode: restart
+    trace:
+      stored_traces: 0
+    triggers:
+      - trigger: event
+        event_type: state_changed
+    conditions:
+      - condition: template
+        value_template: >-
+          {%- set old = trigger.event.data.old_state -%}
+          {%- set new = trigger.event.data.new_state -%}
+          {%- if old is none or new is none -%}{{ false }}
+          {%- else -%}
+            {%- set actual = states('input_text.asistente_tele_conexion') -%}
+            {%- set partes = actual.split('|') if '|' in actual else [] -%}
+            {%- set tv = partes[0] | trim if partes | length >= 2 else '' -%}
+            {%- set altavoz = partes[1] | trim if partes | length >= 2 else '' -%}
+            {%- set misma_tv = tv.startswith('media_player.') and (tv | length) > 13
+                 and altavoz.startswith('media_player.') and (altavoz | length) > 13
+                 and trigger.event.data.entity_id == tv -%}
+            {%- set fuente_vieja = old.attributes.get('source') -%}
+            {%- set fuente_nueva = new.attributes.get('source') -%}
+            {%- set estados_validos = ['unavailable', 'unknown', 'off', 'standby'] -%}
+            {%- set fuente_valida = fuente_nueva is string
+                 and fuente_nueva | trim != ''
+                 and fuente_nueva not in ['unknown', 'unavailable'] -%}
+            {%- set fuente_no_youtube = fuente_valida and fuente_nueva != 'YouTube' -%}
+            {%- set vio_youtube = (old.state not in estados_validos and fuente_vieja == 'YouTube')
+                 or (new.state not in estados_validos and fuente_nueva == 'YouTube') -%}
+            {%- set se_apago = new.state in ['off', 'standby']
+                 and old.state not in ['off', 'standby'] -%}
+            {%- set marca_actual = (partes | length >= 4 and (partes[3] | trim) == '1')
+                 or (partes | length >= 5 and (partes[4] | trim) == '1') -%}
+            {%- set cambio = fuente_vieja != fuente_nueva or old.state != new.state -%}
+            {%- set candidato = marca_actual and new.state not in estados_validos
+                 and fuente_no_youtube and cambio -%}
+            {{ misma_tv and (vio_youtube or se_apago or candidato) }}
+          {%- endif -%}
+    actions:
+      - variables:
+          conexion_actual: "{{ states('input_text.asistente_tele_conexion') }}"
+          tv: >-
+            {%- set p = conexion_actual.split('|') if '|' in conexion_actual else [] -%}
+            {{- (p[0] | trim) if p | length >= 2 else '' -}}
+          altavoz: >-
+            {%- set p = conexion_actual.split('|') if '|' in conexion_actual else [] -%}
+            {{- (p[1] | trim) if p | length >= 2 else '' -}}
+          previa_texto: >-
+            {%- set p = conexion_actual.split('|') if '|' in conexion_actual else [] -%}
+            {{- (p[2] | trim) if p | length >= 3 else '' -}}
+          previa: >-
+            {%- set salidas = ['tv_speaker', 'external_speaker', 'external_optical',
+                 'external_arc', 'lineout', 'headphone', 'tv_external_speaker',
+                 'tv_speaker_headphone', 'bt_soundbar'] -%}
+            {{- previa_texto if previa_texto in salidas else '' -}}
+          visto_antes: >-
+            {%- set p = conexion_actual.split('|') if '|' in conexion_actual else [] -%}
+            {{- (p | length >= 4) and ((p[3] | trim) == '1') -}}
+          apagada_antes: >-
+            {%- set p = conexion_actual.split('|') if '|' in conexion_actual else [] -%}
+            {{- (p | length >= 5) and ((p[4] | trim) == '1') -}}
+          fuente_vieja: >-
+            {{ trigger.event.data.old_state.attributes.get('source') or '' }}
+          fuente_nueva: >-
+            {{ trigger.event.data.new_state.attributes.get('source') or '' }}
+          estado_viejo: "{{ trigger.event.data.old_state.state }}"
+          estado_nuevo: "{{ trigger.event.data.new_state.state }}"
+          vio_youtube: >-
+            {{ (estado_viejo not in ['unavailable', 'unknown', 'off', 'standby']
+                and fuente_vieja == 'YouTube')
+               or (estado_nuevo not in ['unavailable', 'unknown', 'off', 'standby']
+                and fuente_nueva == 'YouTube') }}
+          se_apago: >-
+            {{ estado_nuevo in ['off', 'standby']
+               and estado_viejo not in ['off', 'standby'] }}
+          visto: "{{ visto_antes or vio_youtube }}"
+          apagada: "{{ apagada_antes or se_apago }}"
+          fuente_valida_nueva: >-
+            {{ fuente_nueva is string and (fuente_nueva | trim) != ''
+               and fuente_nueva not in ['unknown', 'unavailable', 'YouTube'] }}
+          cambio: >-
+            {{ fuente_vieja != fuente_nueva or estado_viejo != estado_nuevo }}
+          debe_retornar: >-
+            {{- 'si' if (estado_nuevo not in ['unavailable', 'unknown', 'off', 'standby']
+                and fuente_valida_nueva and cambio and (visto or apagada)) else 'no' -}}
+      - if:
+          - condition: template
+            value_template: "{{ visto != visto_antes or apagada != apagada_antes }}"
+        then:
+          - action: input_text.set_value
+            target:
+              entity_id: input_text.asistente_tele_conexion
+            data:
+              value: >-
+                {{ tv }}|{{ altavoz }}|{{ previa }}|{{ 1 if visto else 0 }}|{{ 1 if apagada else 0 }}
+      - if:
+          - condition: template
+            value_template: "{{ debe_retornar == 'si' }}"
+        then:
+          - delay:
+              seconds: 5
+          # Si al cumplirse la espera hay un script nuestro corriendo (por
+          # ejemplo un YouTube o un connect nuevos), no se pierde el retorno:
+          # se espera acotado a que terminen y se reevalua lo pedido.
+          - wait_template: >-
+              {{ not is_state('script.asistente_tele_youtube', 'on')
+                 and not is_state('script.asistente_tele_conectar', 'on')
+                 and not is_state('script.asistente_tele_altavoz', 'on')
+                 and not is_state('script.asistente_tele_sonido', 'on') }}
+            timeout: "00:01:00"
+            continue_on_timeout: true
+          - condition: template
+            value_template: >-
+              {%- set actual = states('input_text.asistente_tele_conexion') -%}
+              {%- set partes = actual.split('|') if '|' in actual else [] -%}
+              {%- set tv_ahora = partes[0] | trim if partes | length >= 2 else '' -%}
+              {%- set altavoz_ahora = partes[1] | trim if partes | length >= 2 else '' -%}
+              {%- set previa_bruta = partes[2] | trim if partes | length >= 3 else '' -%}
+              {%- set salidas = ['tv_speaker', 'external_speaker', 'external_optical',
+                   'external_arc', 'lineout', 'headphone', 'tv_external_speaker',
+                   'tv_speaker_headphone', 'bt_soundbar'] -%}
+              {%- set previa_ahora = previa_bruta if previa_bruta in salidas else '' -%}
+              {%- set visto_ahora = partes[3] | trim if partes | length >= 4 else '0' -%}
+              {%- set apagada_ahora = partes[4] | trim if partes | length >= 5 else '0' -%}
+              {%- set fuente = state_attr(tv_ahora, 'source') -%}
+              {%- set libre = not is_state('script.asistente_tele_youtube', 'on')
+                   and not is_state('script.asistente_tele_conectar', 'on')
+                   and not is_state('script.asistente_tele_altavoz', 'on')
+                   and not is_state('script.asistente_tele_sonido', 'on') -%}
+              {{ tv_ahora == tv and altavoz_ahora == altavoz
+                 and previa_ahora == previa
+                 and (visto_ahora == '1' or apagada_ahora == '1')
+                 and states(tv_ahora) not in ['off', 'standby', 'unavailable', 'unknown']
+                 and fuente is string and (fuente | trim) != ''
+                 and fuente not in ['unknown', 'unavailable', 'YouTube']
+                 and libre }}
+          - action: script.turn_on
+            target:
+              entity_id: script.asistente_tele_sonido
+            data:
+              variables:
+                entidad: "{{ tv }}"
+                altavoz: "{{ altavoz }}"
+                salida_sonido: "{{ previa if previa != '' else 'tv_speaker' }}"
+
+script:
+  asistente_tele_boton:
+    alias: "Asistente: boton del televisor"
+    description: >-
+      Pulsa un boton del control remoto del televisor. Usalo para navegar menus,
+      elegir opciones o perfiles, cambiar de canal o volumen y abrir apps por sus
+      teclas directas: ENTER para «dale OK», «selecciona» o «entra»; UP, DOWN,
+      LEFT y RIGHT para «arriba», «abajo», «izquierda» y «derecha»; BACK para
+      «atras» o «vuelve»; HOME para «inicio»; EXIT para «salir»; MENU para el
+      menu; INFO para la informacion; GUIDE para la guia; las teclas de color,
+      ASTERISK, CC, DASH, los digitos 0 a 9, CHANNELUP, CHANNELDOWN, VOLUMEUP,
+      VOLUMEDOWN, MUTE, PLAY, PAUSE, STOP, REWIND y FASTFORWARD. NETFLIX y AMAZON
+      abren esas apps directamente. Para encender o apagar el televisor usa la
+      accion correspondiente de asistente_tele_reproductor, no este boton.
+    mode: queued
+    max: 10
+    trace:
+      stored_traces: 0
+    fields:
+      entidad:
+        name: Televisor
+        description: "Televisor que se quiere controlar: su entity_id de media_player o su nombre (por ejemplo «TV sala»)."
+        required: true
+        selector:
+          entity:
+            domain: media_player
+            integration: webostv
+      boton:
+        name: Boton
+        description: >-
+          Nombre exacto del boton webOS que se quiere pulsar. Debe estar en la
+          lista permitida que aparece en la descripcion de la herramienta.
+        required: true
+        selector:
+          select:
+            options:
+              - LEFT
+              - RIGHT
+              - UP
+              - DOWN
+              - RED
+              - GREEN
+              - YELLOW
+              - BLUE
+              - CHANNELUP
+              - CHANNELDOWN
+              - VOLUMEUP
+              - VOLUMEDOWN
+              - PLAY
+              - PAUSE
+              - STOP
+              - REWIND
+              - FASTFORWARD
+              - ASTERISK
+              - BACK
+              - EXIT
+              - ENTER
+              - AMAZON
+              - NETFLIX
+              - 3D_MODE
+              - AD
+              - ASPECT_RATIO
+              - CC
+              - DASH
+              - GUIDE
+              - HOME
+              - INFO
+              - INPUT_HUB
+              - LIST
+              - LIVE_ZOOM
+              - MAGNIFIER_ZOOM
+              - MENU
+              - MUTE
+              - MYAPPS
+              - PROGRAM
+              - QMENU
+              - RECENT
+              - RECORD
+              - SAP
+              - SCREEN_REMOTE
+              - TELETEXT
+              - TEXTOPTION
+              - "0"
+              - "1"
+              - "2"
+              - "3"
+              - "4"
+              - "5"
+              - "6"
+              - "7"
+              - "8"
+              - "9"
+      veces:
+        name: Veces
+        description: "Cuantas veces se pulsa el boton, de 1 a 10 (por defecto 1)."
+        required: false
+        default: 1
+        selector:
+          number:
+            min: 1
+            max: 10
+            mode: box
+    sequence:
+      # Tras reiniciar Home Assistant, states.media_player puede estar vacio un
+      # rato. Espera acotada a que aparezca antes de resolver el nombre.
+      - if:
+          - condition: template
+            value_template: >-
+              {{ entidad is defined and entidad is string
+                 and (entidad | trim) != ''
+                 and not (entidad | trim).startswith('media_player.') }}
+        then:
+          - wait_template: >-
+              {{ states.media_player
+                 | selectattr('state', 'ne', 'unknown')
+                 | selectattr('state', 'ne', 'unavailable')
+                 | list | count > 0 }}
+            timeout: "00:00:10"
+            continue_on_timeout: true
+      - variables:
+          # Lista blanca completa de aiowebostv/buttons.py (HA 2026.12.1), sin
+          # POWER: el encendido y apagado van por media_player en
+          # asistente_tele_reproductor. Son cadenas, tambien los digitos.
+          botones_permitidos:
+            - LEFT
+            - RIGHT
+            - UP
+            - DOWN
+            - RED
+            - GREEN
+            - YELLOW
+            - BLUE
+            - CHANNELUP
+            - CHANNELDOWN
+            - VOLUMEUP
+            - VOLUMEDOWN
+            - PLAY
+            - PAUSE
+            - STOP
+            - REWIND
+            - FASTFORWARD
+            - ASTERISK
+            - BACK
+            - EXIT
+            - ENTER
+            - AMAZON
+            - NETFLIX
+            - 3D_MODE
+            - AD
+            - ASPECT_RATIO
+            - CC
+            - DASH
+            - GUIDE
+            - HOME
+            - INFO
+            - INPUT_HUB
+            - LIST
+            - LIVE_ZOOM
+            - MAGNIFIER_ZOOM
+            - MENU
+            - MUTE
+            - MYAPPS
+            - PROGRAM
+            - QMENU
+            - RECENT
+            - RECORD
+            - SAP
+            - SCREEN_REMOTE
+            - TELETEXT
+            - TEXTOPTION
+            - "0"
+            - "1"
+            - "2"
+            - "3"
+            - "4"
+            - "5"
+            - "6"
+            - "7"
+            - "8"
+            - "9"
+          # Resuelve nombre o entity_id a un media_player real una sola vez.
+          entidad_tv: >-
+            {%- set ns = namespace(r='', exact='', part=[], web=[]) -%}
+            {%- if entidad is defined and entidad is string -%}
+              {%- set e = entidad | trim -%}
+              {%- set v = e | lower -%}
+              {%- set ns.r = e -%}
+              {%- if v != '' -%}
+                {%- set mps = states.media_player | list -%}
+                {%- set ids = mps | map(attribute='entity_id') | list -%}
+                {%- if v in ids -%}
+                  {%- set ns.r = v -%}
+                {%- else -%}
+                  {%- for s in mps -%}
+                    {%- set n = (s.name | string | trim | lower) -%}
+                    {%- if n == v -%}{%- set ns.exact = s.entity_id -%}{%- endif -%}
+                    {%- if n != '' and (v in n or n in v) -%}
+                      {%- set ns.part = ns.part + [s.entity_id] -%}
+                    {%- endif -%}
+                  {%- endfor -%}
+                  {%- if ns.exact -%}
+                    {%- set ns.r = ns.exact -%}
+                  {%- elif ns.part | length == 1 -%}
+                    {%- set ns.r = ns.part[0] -%}
+                  {%- else -%}
+                    {%- for w in integration_entities('webostv') -%}
+                      {%- if w is string and w.startswith('media_player.') -%}
+                        {%- set ns.web = ns.web + [w] -%}
+                      {%- endif -%}
+                    {%- endfor -%}
+                    {%- if ns.web | length == 1 -%}{%- set ns.r = ns.web[0] -%}{%- endif -%}
+                  {%- endif -%}
+                {%- endif -%}
+              {%- endif -%}
+            {%- endif -%}
+            {{- ns.r -}}
+          # El dict evita que HA reinterprete el valor: un digito se acepta como
+          # entero y se guarda siempre como texto; un booleano o null queda vacio.
+          datos_boton: >-
+            {% set b = boton if boton is defined else none %}
+            {% set texto = '' if (b is none or b is boolean) else (b | string | trim | upper) %}
+            {{ {'boton': texto} }}
+          # null cae al valor por defecto 1; un texto no numerico cae a 0 y
+          # luego falla el rango, igual que un 0 explicito.
+          repeticiones: >-
+            {{ ((veces if (veces is defined and veces is not none) else 1) | int(0)) }}
+          resultado: fallo
+          pulsaciones: 0
+          motivo: ""
+      # Tras reiniciar HA, el webOS puede seguir unknown/unavailable: espera
+      # hasta 10 s a que tenga estado real antes de decidir disponibilidad.
+      - if:
+          - condition: template
+            value_template: >-
+              {{ entidad_tv is string
+                 and entidad_tv.startswith('media_player.') }}
+        then:
+          - wait_template: >-
+              {{ states(entidad_tv) not in ['unknown', 'unavailable'] }}
+            timeout: "00:00:10"
+            continue_on_timeout: true
+      - choose:
+          - conditions:
+              - condition: template
+                value_template: >-
+                  {{ entidad_tv is not string
+                     or not entidad_tv.startswith('media_player.')
+                     or states(entidad_tv) in ['unknown', 'unavailable'] }}
+            sequence:
+              - variables:
+                  motivo: "televisor no disponible"
+          - conditions:
+              - condition: template
+                value_template: "{{ entidad_tv not in integration_entities('webostv') }}"
+            sequence:
+              - variables:
+                  motivo: "la entidad no es un televisor webOS"
+          - conditions:
+              - condition: template
+                value_template: "{{ datos_boton['boton'] not in botones_permitidos }}"
+            sequence:
+              - variables:
+                  motivo: "boton no permitido"
+          - conditions:
+              - condition: template
+                value_template: "{{ repeticiones < 1 or repeticiones > 10 }}"
+            sequence:
+              - variables:
+                  motivo: "veces fuera del rango 1 a 10"
+        default:
+          - if:
+              - condition: template
+                value_template: >-
+                  {{ states(entidad_tv) in ['off', 'unknown', 'unavailable'] }}
+            then:
+              - wait_template: >-
+                  {{ states(entidad_tv) not in ['off', 'unknown', 'unavailable'] }}
+                timeout: "00:00:10"
+                continue_on_timeout: true
+          - if:
+              - condition: template
+                value_template: >-
+                  {{ states(entidad_tv) not in ['off', 'unknown', 'unavailable'] }}
+            then:
+              - repeat:
+                  count: "{{ repeticiones }}"
+                  sequence:
+                    - action: webostv.button
+                      target:
+                        entity_id: "{{ entidad_tv }}"
+                      data: >-
+                        {{ {'button': datos_boton['boton']} }}
+                    - if:
+                        - condition: template
+                          value_template: "{{ not repeat.last }}"
+                      then:
+                        - delay:
+                            milliseconds: 500
+              - variables:
+                  resultado: listo
+                  pulsaciones: "{{ repeticiones }}"
+                  motivo: ""
+            else:
+              - variables:
+                  motivo: "el televisor no esta encendido"
+      - variables:
+          salida: >-
+            {{ {'resultado': resultado, 'boton': datos_boton['boton'],
+                'pulsaciones': pulsaciones | int(0), 'motivo': motivo} }}
+      - stop: "Boton del televisor procesado"
+        response_variable: salida
+
+  asistente_tele_abrir:
+    alias: "Asistente: abrir app o entrada del televisor"
+    description: >-
+      Abre una aplicacion instalada o una entrada del televisor por su nombre
+      (por ejemplo, Netflix, YouTube, Disney+, HDMI 1 o el nombre de una consola).
+      Compara el nombre sin distinguir mayusculas ni acentos contra la lista de
+      fuentes del televisor. Si el televisor esta apagado, lo enciende y espera.
+      Si no encuentra una coincidencia exacta, devuelve fallo con los nombres
+      parecidos para que puedas ofrecerlos.
+    mode: queued
+    max: 10
+    trace:
+      stored_traces: 0
+    fields:
+      entidad:
+        name: Televisor
+        description: "Televisor que se quiere controlar: su entity_id de media_player o su nombre (por ejemplo «TV sala»)."
+        required: true
+        selector:
+          entity:
+            domain: media_player
+            integration: webostv
+      nombre:
+        name: Nombre
+        description: >-
+          Nombre de la app o entrada tal como aparece en el televisor, por ejemplo
+          Netflix, YouTube, Disney+ o HDMI 1.
+        required: true
+        selector:
+          text:
+    sequence:
+      # Tras reiniciar Home Assistant, states.media_player puede estar vacio un
+      # rato. Espera acotada a que aparezca antes de resolver el nombre.
+      - if:
+          - condition: template
+            value_template: >-
+              {{ entidad is defined and entidad is string
+                 and (entidad | trim) != ''
+                 and not (entidad | trim).startswith('media_player.') }}
+        then:
+          - wait_template: >-
+              {{ states.media_player
+                 | selectattr('state', 'ne', 'unknown')
+                 | selectattr('state', 'ne', 'unavailable')
+                 | list | count > 0 }}
+            timeout: "00:00:10"
+            continue_on_timeout: true
+      - variables:
+          # Resuelve nombre o entity_id a un media_player real una sola vez.
+          entidad_tv: >-
+            {%- set ns = namespace(r='', exact='', part=[], web=[]) -%}
+            {%- if entidad is defined and entidad is string -%}
+              {%- set e = entidad | trim -%}
+              {%- set v = e | lower -%}
+              {%- set ns.r = e -%}
+              {%- if v != '' -%}
+                {%- set mps = states.media_player | list -%}
+                {%- set ids = mps | map(attribute='entity_id') | list -%}
+                {%- if v in ids -%}
+                  {%- set ns.r = v -%}
+                {%- else -%}
+                  {%- for s in mps -%}
+                    {%- set n = (s.name | string | trim | lower) -%}
+                    {%- if n == v -%}{%- set ns.exact = s.entity_id -%}{%- endif -%}
+                    {%- if n != '' and (v in n or n in v) -%}
+                      {%- set ns.part = ns.part + [s.entity_id] -%}
+                    {%- endif -%}
+                  {%- endfor -%}
+                  {%- if ns.exact -%}
+                    {%- set ns.r = ns.exact -%}
+                  {%- elif ns.part | length == 1 -%}
+                    {%- set ns.r = ns.part[0] -%}
+                  {%- else -%}
+                    {%- for w in integration_entities('webostv') -%}
+                      {%- if w is string and w.startswith('media_player.') -%}
+                        {%- set ns.web = ns.web + [w] -%}
+                      {%- endif -%}
+                    {%- endfor -%}
+                    {%- if ns.web | length == 1 -%}{%- set ns.r = ns.web[0] -%}{%- endif -%}
+                  {%- endif -%}
+                {%- endif -%}
+              {%- endif -%}
+            {%- endif -%}
+            {{- ns.r -}}
+          # Solo cadenas: un numero o null no es un nombre de app.
+          nombre_buscado: >-
+            {{ (nombre | trim) if nombre is defined and nombre is string else '' }}
+          nombre_norm: "{{ (nombre_buscado | string) | slugify }}"
+          nombre_sin_letras: "{{ nombre_buscado | regex_match('^[\\W_]*$') }}"
+          resultado: fallo
+          fuente: ""
+          motivo: ""
+          candidatos: []
+      # Tras reiniciar HA, el webOS puede seguir unknown/unavailable: espera
+      # hasta 10 s a que tenga estado real antes de decidir disponibilidad.
+      - if:
+          - condition: template
+            value_template: >-
+              {{ entidad_tv is string
+                 and entidad_tv.startswith('media_player.') }}
+        then:
+          - wait_template: >-
+              {{ states(entidad_tv) not in ['unknown', 'unavailable'] }}
+            timeout: "00:00:10"
+            continue_on_timeout: true
+      - choose:
+          - conditions:
+              - condition: template
+                value_template: >-
+                  {{ entidad_tv is not string
+                     or not entidad_tv.startswith('media_player.')
+                     or states(entidad_tv) in ['unknown', 'unavailable'] }}
+            sequence:
+              - variables:
+                  motivo: "televisor no disponible"
+          - conditions:
+              - condition: template
+                value_template: "{{ entidad_tv not in integration_entities('webostv') }}"
+            sequence:
+              - variables:
+                  motivo: "la entidad no es un televisor webOS"
+          - conditions:
+              - condition: template
+                value_template: "{{ nombre_buscado == '' or nombre_sin_letras }}"
+            sequence:
+              - variables:
+                  motivo: "nombre vacio"
+        default:
+          - if:
+              - condition: template
+                value_template: >-
+                  {{ states(entidad_tv) in ['off', 'unknown', 'unavailable'] }}
+            then:
+              # Tras reiniciar HA webOS puede rechazar turn_on hasta que cargan
+              # las automatizaciones: reintenta acotado sin mirar
+              # supported_features. Tres intentos de 4 s y una espera final
+              # de 8 s: el encendido espera unos 20 s. Si queda on, la lista
+              # de fuentes puede sumar otros 15 s (peor caso de esta ruta: 35 s).
+              - repeat:
+                  sequence:
+                    - action: media_player.turn_on
+                      target:
+                        entity_id: "{{ entidad_tv }}"
+                      continue_on_error: true
+                    - wait_template: "{{ is_state(entidad_tv, 'on') }}"
+                      timeout: "00:00:04"
+                      continue_on_timeout: true
+                  until:
+                    - condition: template
+                      value_template: >-
+                        {{ is_state(entidad_tv, 'on') or repeat.index >= 3 }}
+              # webOS marca on cuando su coordinador reconecta, cada 10 s.
+              # Los 12 s del bucle pueden vencer antes de ese sondeo.
+              - wait_template: "{{ is_state(entidad_tv, 'on') }}"
+                timeout: "00:00:08"
+                continue_on_timeout: true
+          - if:
+              - condition: template
+                value_template: >-
+                  {{ states(entidad_tv) in ['off', 'unknown', 'unavailable'] }}
+            then:
+              - variables:
+                  motivo: "el televisor no esta encendido"
+            else:
+              # La lista de fuentes puede tardar en aparecer tras encender.
+              - wait_template: >-
+                  {{ state_attr(entidad_tv, 'source_list') is sequence
+                     and (state_attr(entidad_tv, 'source_list') | count) > 0 }}
+                timeout: "00:00:15"
+                continue_on_timeout: true
+              - variables:
+                  fuentes: >-
+                    {% set lista = state_attr(entidad_tv, 'source_list') %}
+                    {{ lista if lista is sequence and lista is not string else [] }}
+                  elegida: >-
+                    {% set ns = namespace(valor='') %}
+                    {% for fuente in fuentes if fuente is string %}
+                      {% if ns.valor == '' and (fuente | slugify) == (nombre_norm | string) %}
+                        {% set ns.valor = fuente %}
+                      {% endif %}
+                    {% endfor %}
+                    {{ ns.valor }}
+                  cercanas: >-
+                    {% set ns = namespace(lista=[]) %}
+                    {% for fuente in fuentes if fuente is string %}
+                      {% set f = fuente | slugify %}
+                      {% if (ns.lista | length) < 10
+                            and (f == (nombre_norm | string) or (nombre_norm | string) in f or f in (nombre_norm | string)) %}
+                        {% set ns.lista = ns.lista + [fuente] %}
+                      {% endif %}
+                    {% endfor %}
+                    {{ ns.lista if ns.lista else ((fuentes | select('string') | list)[:10]) }}
+              - if:
+                  - condition: template
+                    value_template: "{{ elegida != '' }}"
+                then:
+                  - action: media_player.select_source
+                    target:
+                      entity_id: "{{ entidad_tv }}"
+                    data:
+                      source: "{{ elegida }}"
+                  - variables:
+                      resultado: listo
+                      fuente: "{{ elegida }}"
+                      motivo: ""
+                      candidatos: []
+                else:
+                  - variables:
+                      motivo: "no encontre esa app o entrada"
+                      candidatos: "{{ cercanas }}"
+      - variables:
+          salida:
+            resultado: "{{ resultado }}"
+            fuente: "{{ fuente }}"
+            motivo: "{{ motivo }}"
+            candidatos: "{{ candidatos }}"
+      - stop: "App o entrada procesada"
+        response_variable: salida
+
+  asistente_tele_altavoz:
+    alias: "Asistente: conectar altavoz al televisor"
+    description: >-
+      Interno. Conecta al televisor un altavoz Bluetooth media_player con la
+      fuente indicada, suelta el altavoz anterior si otro script lo habia
+      conectado y anota la conexion propia en input_text.asistente_tele_conexion.
+      Nunca enciende un altavoz que no corresponda a la fuente pedida.
+    mode: queued
+    max: 10
+    trace:
+      stored_traces: 0
+    fields:
+      entidad:
+        name: Televisor
+        description: "Entity_id del televisor."
+        required: true
+        selector:
+          entity:
+            domain: media_player
+            integration: webostv
+      altavoz:
+        name: Altavoz
+        description: "Parlante media_player que recibe el sonido."
+        required: true
+        selector:
+          entity:
+            domain: media_player
+      altavoz_fuente:
+        name: Fuente del altavoz
+        description: "Nombre de la fuente Bluetooth del altavoz."
+        required: true
+        selector:
+          text:
+      salida_sonido:
+        name: Salida de sonido
+        description: >-
+          Interno. Salida de audio que se va a usar para el altavoz; sirve para
+          no guardar como previa la salida del propio altavoz.
+        required: false
+        selector:
+          text:
+    sequence:
+      - variables:
+          tv: "{{ entidad if entidad is defined and entidad is string else '' }}"
+          altavoz_limpio: >-
+            {%- set a = altavoz if altavoz is defined else none -%}
+            {%- set e = (a | string | trim) if a is string else '' -%}
+            {{- e if e.startswith('media_player.') and (e | length) > 13 else '' -}}
+          altavoz_fuente_limpia: >-
+            {%- set f = altavoz_fuente if altavoz_fuente is defined else none -%}
+            {{- (f | string | trim) if f is string else '' -}}
+          altavoz_solicitado: "{{ altavoz_limpio != '' and altavoz_fuente_limpia != '' }}"
+          ayudante_existe: >-
+            {{ states
+               | selectattr('entity_id', 'eq', 'input_text.asistente_tele_conexion')
+               | list | count > 0 }}
+          conexion_actual: >-
+            {%- if ayudante_existe -%}
+              {{ states('input_text.asistente_tele_conexion') }}
+            {%- endif -%}
+          conexion_previa_tv: >-
+            {%- set p = conexion_actual.split('|') if '|' in conexion_actual else [] -%}
+            {%- set t = p[0] | trim if p | length >= 2 else '' -%}
+            {{- t if t.startswith('media_player.') and (t | length) > 13 else '' -}}
+          conexion_previa_altavoz: >-
+            {%- set p = conexion_actual.split('|') if '|' in conexion_actual else [] -%}
+            {%- set a = p[1] | trim if p | length >= 2 else '' -%}
+            {{- a if a.startswith('media_player.') and (a | length) > 13 else '' -}}
+          conexion_previa_salida: >-
+            {%- set p = conexion_actual.split('|') if '|' in conexion_actual else [] -%}
+            {%- set s = p[2] | trim if p | length >= 3 else '' -%}
+            {%- set salidas = ['tv_speaker', 'external_speaker', 'external_optical',
+                 'external_arc', 'lineout', 'headphone', 'tv_external_speaker',
+                 'tv_speaker_headphone', 'bt_soundbar'] -%}
+            {{- s if s in salidas else '' -}}
+          salida_sonido_texto: >-
+            {%- set s = salida_sonido if salida_sonido is defined else none -%}
+            {{- (s | trim) if s is string else '' -}}
+          salida_objetivo: >-
+            {%- set salidas = ['tv_speaker', 'external_speaker', 'external_optical',
+                 'external_arc', 'lineout', 'headphone', 'tv_external_speaker',
+                 'tv_speaker_headphone', 'bt_soundbar'] -%}
+            {{- salida_sonido_texto if salida_sonido_texto in salidas else '' -}}
+          salida_actual_tv: "{{ state_attr(tv, 'sound_output') | string | trim }}"
+          previa_nueva: >-
+            {%- set salidas = ['tv_speaker', 'external_speaker', 'external_optical',
+                 'external_arc', 'lineout', 'headphone', 'tv_external_speaker',
+                 'tv_speaker_headphone', 'bt_soundbar'] -%}
+            {%- if conexion_previa_tv == tv and conexion_previa_altavoz != '' -%}
+              {{ conexion_previa_salida }}
+            {%- elif salida_actual_tv in salidas
+                   and (salida_objetivo == '' or salida_actual_tv != salida_objetivo) -%}
+              {{ salida_actual_tv }}
+            {%- endif -%}
+          reemplaza_altavoz: >-
+            {{ conexion_previa_tv == tv
+               and conexion_previa_altavoz != ''
+               and conexion_previa_altavoz.startswith('media_player.')
+               and (conexion_previa_altavoz | length) > 13
+               and conexion_previa_altavoz != altavoz_limpio }}
+          conecto_ahora: false
+          resultado: fallo
+          motivo: ""
+      - choose:
+          - conditions:
+              - condition: template
+                value_template: >-
+                  {{ not (tv is string and tv.startswith('media_player.')
+                     and (tv | length) > 13) }}
+            sequence:
+              - variables:
+                  motivo: "televisor invalido"
+          - conditions:
+              - condition: template
+                value_template: "{{ not altavoz_solicitado }}"
+            sequence:
+              - variables:
+                  motivo: "falta altavoz o fuente"
+        default:
+          # Si el altavoz anterior lo conecto un script nuestro, se suelta
+          # antes de conectar el nuevo para que no queden los dos conectados.
+          - if:
+              - condition: template
+                value_template: "{{ reemplaza_altavoz }}"
+            then:
+              - action: media_player.select_source
+                target:
+                  entity_id: "{{ conexion_previa_altavoz }}"
+                data:
+                  source: "Local Speaker"
+                continue_on_error: true
+          - variables:
+              fuente_antes: "{{ state_attr(altavoz_limpio, 'source') | string }}"
+          - if:
+              - condition: template
+                value_template: >-
+                  {{ fuente_antes != (altavoz_fuente_limpia | string) }}
+            then:
+              - action: media_player.select_source
+                target:
+                  entity_id: "{{ altavoz_limpio }}"
+                data:
+                  source: "{{ altavoz_fuente_limpia | string }}"
+                continue_on_error: true
+              - variables:
+                  conecto_ahora: true
+          - wait_template: >-
+              {{ (state_attr(altavoz_limpio, 'source') | string)
+                 == (altavoz_fuente_limpia | string) }}
+            timeout: "00:00:10"
+            continue_on_timeout: true
+          - if:
+              - condition: template
+                value_template: >-
+                  {{ (state_attr(altavoz_limpio, 'source') | string)
+                     == (altavoz_fuente_limpia | string) }}
+            then:
+              - variables:
+                  resultado: listo
+                  motivo: ""
+              - if:
+                  - condition: template
+                    value_template: >-
+                      {{ (conecto_ahora
+                          or reemplaza_altavoz
+                          or (conexion_previa_tv == tv
+                              and conexion_previa_altavoz == altavoz_limpio))
+                         and ayudante_existe }}
+                then:
+                  - action: input_text.set_value
+                    target:
+                      entity_id: input_text.asistente_tele_conexion
+                    data:
+                      value: "{{ tv }}|{{ altavoz_limpio }}|{{ previa_nueva }}|0|0"
+            else:
+              - variables:
+                  motivo: "no pude conectar el altavoz"
+              # Si se solto el altavoz anterior y el nuevo no conecto, la tele
+              # quedaria muda en bt_soundbar: vuelve a su salida previa y solo
+              # borra el ayudante cuando ese cambio se confirme.
+              - if:
+                  - condition: template
+                    value_template: "{{ reemplaza_altavoz }}"
+                then:
+                  - variables:
+                      previa_restauracion: >-
+                        {{ previa_nueva if previa_nueva != '' else 'tv_speaker' }}
+                  - action: webostv.select_sound_output
+                    target:
+                      entity_id: "{{ tv }}"
+                    data:
+                      sound_output: "{{ previa_restauracion }}"
+                    continue_on_error: true
+                  - wait_template: >-
+                      {{ state_attr(tv, 'sound_output') == previa_restauracion }}
+                    timeout: "00:00:05"
+                    continue_on_timeout: true
+                  - if:
+                      - condition: template
+                        value_template: >-
+                          {{ state_attr(tv, 'sound_output') == previa_restauracion }}
+                      - condition: template
+                        value_template: "{{ ayudante_existe }}"
+                    then:
+                      - action: input_text.set_value
+                        target:
+                          entity_id: input_text.asistente_tele_conexion
+                        data:
+                          value: ""
+      - variables:
+          salida: >-
+            {{ {'resultado': resultado,
+                'altavoz': altavoz_limpio,
+                'altavoz_fuente': altavoz_fuente_limpia,
+                'motivo': motivo} }}
+      - stop: "Altavoz procesado"
+        response_variable: salida
+
+  asistente_tele_conectar:
+    alias: "Asistente: conectar la tele a un altavoz"
+    description: >-
+      Conecta un altavoz Bluetooth media_player a la tele sin abrir YouTube,
+      cambia la salida de sonido y deja la tele lista para seguir oyendo por
+      ese altavoz. Si el televisor esta apagado, lo enciende. Si otro altavoz
+      nuestro estaba conectado, lo suelta primero. Usalo para «conecta la tele
+      al altavoz de la pieza».
+    mode: queued
+    max: 10
+    trace:
+      stored_traces: 0
+    fields:
+      entidad:
+        name: Televisor
+        description: "Televisor que se quiere controlar: su entity_id de media_player o su nombre (por ejemplo «TV sala»)."
+        required: true
+        selector:
+          entity:
+            domain: media_player
+            integration: webostv
+      altavoz:
+        name: Altavoz
+        description: "Parlante media_player que recibe el sonido."
+        required: true
+        selector:
+          entity:
+            domain: media_player
+      altavoz_fuente:
+        name: Fuente del altavoz
+        description: "Nombre de la fuente Bluetooth del altavoz."
+        required: true
+        selector:
+          text:
+      salida_sonido:
+        name: Salida de sonido
+        description: >-
+          Opcional. Salida de audio del televisor; por defecto bt_soundbar.
+        required: false
+        default: bt_soundbar
+        selector:
+          select:
+            options:
+              - tv_speaker
+              - external_speaker
+              - external_optical
+              - external_arc
+              - lineout
+              - headphone
+              - tv_external_speaker
+              - tv_speaker_headphone
+              - bt_soundbar
+      volumen_minimo:
+        name: Volumen minimo
+        description: >-
+          Volumen minimo del televisor en la salida de sonido nueva, de 0 a 1.
+          Solo se sube el volumen; nunca se baja. Por defecto 0.2.
+        required: false
+        default: 0.2
+        selector:
+          number:
+            min: 0
+            max: 1
+            step: 0.05
+            mode: slider
+    sequence:
+      # Tras reiniciar Home Assistant, states.media_player puede estar vacio un
+      # rato. Espera acotada a que aparezca antes de resolver el nombre.
+      - if:
+          - condition: template
+            value_template: >-
+              {{ entidad is defined and entidad is string
+                 and (entidad | trim) != ''
+                 and not (entidad | trim).startswith('media_player.') }}
+        then:
+          - wait_template: >-
+              {{ states.media_player
+                 | selectattr('state', 'ne', 'unknown')
+                 | selectattr('state', 'ne', 'unavailable')
+                 | list | count > 0 }}
+            timeout: "00:00:10"
+            continue_on_timeout: true
+      - variables:
+          # Resuelve nombre o entity_id a un media_player real una sola vez.
+          entidad_tv: >-
+            {%- set ns = namespace(r='', exact='', part=[], web=[]) -%}
+            {%- if entidad is defined and entidad is string -%}
+              {%- set e = entidad | trim -%}
+              {%- set v = e | lower -%}
+              {%- set ns.r = e -%}
+              {%- if v != '' -%}
+                {%- set mps = states.media_player | list -%}
+                {%- set ids = mps | map(attribute='entity_id') | list -%}
+                {%- if v in ids -%}
+                  {%- set ns.r = v -%}
+                {%- else -%}
+                  {%- for s in mps -%}
+                    {%- set n = (s.name | string | trim | lower) -%}
+                    {%- if n == v -%}{%- set ns.exact = s.entity_id -%}{%- endif -%}
+                    {%- if n != '' and (v in n or n in v) -%}
+                      {%- set ns.part = ns.part + [s.entity_id] -%}
+                    {%- endif -%}
+                  {%- endfor -%}
+                  {%- if ns.exact -%}
+                    {%- set ns.r = ns.exact -%}
+                  {%- elif ns.part | length == 1 -%}
+                    {%- set ns.r = ns.part[0] -%}
+                  {%- else -%}
+                    {%- for w in integration_entities('webostv') -%}
+                      {%- if w is string and w.startswith('media_player.') -%}
+                        {%- set ns.web = ns.web + [w] -%}
+                      {%- endif -%}
+                    {%- endfor -%}
+                    {%- if ns.web | length == 1 -%}{%- set ns.r = ns.web[0] -%}{%- endif -%}
+                  {%- endif -%}
+                {%- endif -%}
+              {%- endif -%}
+            {%- endif -%}
+            {{- ns.r -}}
+          altavoz_limpio: >-
+            {%- set a = altavoz if altavoz is defined else none -%}
+            {%- set e = (a | string | trim) if a is string else '' -%}
+            {{- e if e.startswith('media_player.') and (e | length) > 13 else '' -}}
+          altavoz_fuente_limpia: >-
+            {%- set f = altavoz_fuente if altavoz_fuente is defined else none -%}
+            {{- (f | string | trim) if f is string else '' -}}
+          altavoz_solicitado: "{{ altavoz_limpio != '' and altavoz_fuente_limpia != '' }}"
+          ayudante_existe: >-
+            {{ states
+               | selectattr('entity_id', 'eq', 'input_text.asistente_tele_conexion')
+               | list | count > 0 }}
+          conexion_actual_previa: >-
+            {%- if ayudante_existe -%}
+              {{ states('input_text.asistente_tele_conexion') }}
+            {%- endif -%}
+          conexion_previa_tv: >-
+            {%- set p = conexion_actual_previa.split('|') if '|' in conexion_actual_previa else [] -%}
+            {%- set t = p[0] | trim if p | length >= 2 else '' -%}
+            {{- t if t.startswith('media_player.') and (t | length) > 13 else '' -}}
+          conexion_previa_altavoz: >-
+            {%- set p = conexion_actual_previa.split('|') if '|' in conexion_actual_previa else [] -%}
+            {%- set a = p[1] | trim if p | length >= 2 else '' -%}
+            {{- a if a.startswith('media_player.') and (a | length) > 13 else '' -}}
+          conexion_previa_salida: >-
+            {%- set p = conexion_actual_previa.split('|') if '|' in conexion_actual_previa else [] -%}
+            {%- set s = p[2] | trim if p | length >= 3 else '' -%}
+            {%- set salidas = ['tv_speaker', 'external_speaker', 'external_optical',
+                 'external_arc', 'lineout', 'headphone', 'tv_external_speaker',
+                 'tv_speaker_headphone', 'bt_soundbar'] -%}
+            {{- s if s in salidas else '' -}}
+          salida_sonido_texto: >-
+            {%- set s = salida_sonido if salida_sonido is defined else none -%}
+            {%- if s is none -%}{%- set t = '' -%}
+            {%- elif s is string -%}{%- set t = s | trim -%}
+            {%- else -%}{%- set t = s | string -%}
+            {%- endif -%}
+            {{- t -}}
+          salida_sonido_valida: >-
+            {{ salida_sonido_texto in ['tv_speaker', 'external_speaker',
+                 'external_optical', 'external_arc', 'lineout', 'headphone',
+                 'tv_external_speaker', 'tv_speaker_headphone', 'bt_soundbar'] }}
+          salida_sonido_error: >-
+            {{ salida_sonido_texto != '' and not salida_sonido_valida }}
+          salida_sonido_norm: >-
+            {{ salida_sonido_texto if salida_sonido_valida else 'bt_soundbar' }}
+          volumen_minimo_norm: >-
+            {%- set v = volumen_minimo
+               if (volumen_minimo is defined and volumen_minimo is number
+                   and volumen_minimo is not boolean)
+               else 0.2 -%}
+            {{- [[0.0, v] | max, 1.0] | min -}}
+          resultado: fallo
+          motivo: ""
+      # Tras reiniciar HA, el webOS puede seguir unknown/unavailable: espera
+      # hasta 10 s a que tenga estado real antes de decidir disponibilidad.
+      - if:
+          - condition: template
+            value_template: >-
+              {{ entidad_tv is string
+                 and entidad_tv.startswith('media_player.') }}
+        then:
+          - wait_template: >-
+              {{ states(entidad_tv) not in ['unknown', 'unavailable'] }}
+            timeout: "00:00:10"
+            continue_on_timeout: true
+      - choose:
+          - conditions:
+              - condition: template
+                value_template: >-
+                  {{ entidad_tv is not string
+                     or not entidad_tv.startswith('media_player.')
+                     or states(entidad_tv) in ['unknown', 'unavailable'] }}
+            sequence:
+              - variables:
+                  motivo: "televisor no disponible"
+          - conditions:
+              - condition: template
+                value_template: "{{ entidad_tv not in integration_entities('webostv') }}"
+            sequence:
+              - variables:
+                  motivo: "la entidad no es un televisor webOS"
+          - conditions:
+              - condition: template
+                value_template: "{{ salida_sonido_error }}"
+            sequence:
+              - variables:
+                  motivo: "salida de sonido no permitida"
+          - conditions:
+              - condition: template
+                value_template: "{{ not altavoz_solicitado }}"
+            sequence:
+              - variables:
+                  motivo: "falta altavoz o fuente"
+        default:
+          # Es un pedido explicito de conectar: si la tele esta apagada se
+          # enciende igual que asistente_tele_youtube. La automatizacion de
+          # retorno nunca enciende la tele.
+          - if:
+              - condition: template
+                value_template: "{{ states(entidad_tv) in ['off', 'standby'] }}"
+            then:
+              # Borra las marcas de retorno antes de encender: este encendido
+              # es un pedido explicito y no debe disparar la automatizacion.
+              - if:
+                  - condition: template
+                    value_template: >-
+                      {{ conexion_previa_tv == entidad_tv
+                         and conexion_previa_altavoz != '' }}
+                then:
+                  - action: input_text.set_value
+                    target:
+                      entity_id: input_text.asistente_tele_conexion
+                    data:
+                      value: >-
+                        {{ conexion_previa_tv }}|{{ conexion_previa_altavoz }}|{{ conexion_previa_salida }}|0|0
+              - repeat:
+                  sequence:
+                    - action: media_player.turn_on
+                      target:
+                        entity_id: "{{ entidad_tv }}"
+                      continue_on_error: true
+                    - wait_template: "{{ is_state(entidad_tv, 'on') }}"
+                      timeout: "00:00:04"
+                      continue_on_timeout: true
+                  until:
+                    - condition: template
+                      value_template: >-
+                        {{ is_state(entidad_tv, 'on') or repeat.index >= 3 }}
+              - wait_template: "{{ is_state(entidad_tv, 'on') }}"
+                timeout: "00:00:08"
+                continue_on_timeout: true
+          - if:
+              - condition: template
+                value_template: >-
+                  {{ states(entidad_tv) in ['off', 'standby', 'unknown', 'unavailable'] }}
+            then:
+              - variables:
+                  motivo: "el televisor no esta encendido"
+            else:
+              - action: script.asistente_tele_altavoz
+                data:
+                  entidad: "{{ entidad_tv }}"
+                  altavoz: "{{ altavoz_limpio }}"
+                  altavoz_fuente: "{{ altavoz_fuente_limpia }}"
+                  salida_sonido: "{{ salida_sonido_norm }}"
+                response_variable: altavoz_resultado
+              - if:
+                  - condition: template
+                    value_template: >-
+                      {{ altavoz_resultado is defined
+                         and altavoz_resultado['resultado'] == 'listo' }}
+                then:
+                  - action: webostv.select_sound_output
+                    target:
+                      entity_id: "{{ entidad_tv }}"
+                    data:
+                      sound_output: "{{ salida_sonido_norm }}"
+                    continue_on_error: true
+                  - wait_template: >-
+                      {{ state_attr(entidad_tv, 'sound_output') == salida_sonido_norm }}
+                    timeout: "00:00:05"
+                    continue_on_timeout: true
+                  - delay:
+                      seconds: 1
+                  - if:
+                      - condition: template
+                        value_template: >-
+                          {{ state_attr(entidad_tv, 'sound_output')
+                                == salida_sonido_norm
+                             and state_attr(entidad_tv, 'volume_level') is number
+                             and (state_attr(entidad_tv, 'volume_level')
+                                  < volumen_minimo_norm) }}
+                    then:
+                      - action: media_player.volume_set
+                        target:
+                          entity_id: "{{ entidad_tv }}"
+                        data:
+                          volume_level: "{{ volumen_minimo_norm }}"
+                        continue_on_error: true
+                  - if:
+                      - condition: template
+                        value_template: >-
+                          {{ state_attr(entidad_tv, 'sound_output')
+                             == salida_sonido_norm }}
+                    then:
+                      - variables:
+                          resultado: listo
+                          motivo: ""
+                    else:
+                      - variables:
+                          motivo: "no pude confirmar el cambio de sonido"
+                else:
+                  - variables:
+                      motivo: "no pude conectar el altavoz"
+      - variables:
+          salida: >-
+            {{ {'resultado': resultado,
+                'altavoz': altavoz_limpio,
+                'salida_sonido': salida_sonido_norm,
+                'motivo': motivo} }}
+      - stop: "Conexion del altavoz procesada"
+        response_variable: salida
+
+  asistente_tele_youtube:
+    alias: "Asistente: buscar en YouTube"
+    description: >-
+      Abre YouTube y busca el texto indicado, o abre un video por su id. Usalo
+      para «pon X en YouTube», «busca X en YouTube» o para un id de video de 11
+      caracteres. Abre la app de YouTube con una busqueda o un video fijo y el
+      texto URL-encodeado; la busqueda se limita a 100 caracteres. Si el televisor
+      esta apagado, lo enciende y espera.
+    mode: queued
+    max: 10
+    trace:
+      stored_traces: 0
+    fields:
+      entidad:
+        name: Televisor
+        description: "Televisor que se quiere controlar: su entity_id de media_player o su nombre (por ejemplo «TV sala»)."
+        required: true
+        selector:
+          entity:
+            domain: media_player
+            integration: webostv
+      busqueda:
+        name: Busqueda
+        description: >-
+          Texto a buscar en YouTube (maximo 100 caracteres). Usa busqueda o
+          video, no ambos.
+        required: false
+        selector:
+          text:
+      video:
+        name: Video
+        description: >-
+          Id de YouTube de 11 caracteres ([A-Za-z0-9_-]). Usa busqueda o video,
+          no ambos.
+        required: false
+        selector:
+          text:
+      salida_sonido:
+        name: Salida de sonido
+        description: >-
+          Opcional. Si se indica, cambia la salida de audio del televisor
+          despues de abrir YouTube. Un fallo aqui no afecta la apertura.
+        required: false
+        selector:
+          select:
+            options:
+              - tv_speaker
+              - external_speaker
+              - external_optical
+              - external_arc
+              - lineout
+              - headphone
+              - tv_external_speaker
+              - tv_speaker_headphone
+              - bt_soundbar
+      espera_perfil:
+        name: Espera del perfil
+        description: >-
+          Segundos entre abrir YouTube y pulsar ENTER en el selector de perfil,
+          que elige el perfil resaltado. Por defecto 0: no pulsa nada. No lo
+          envies salvo que tus instrucciones lo pidan. Con un valor de 1 a 20,
+          si el televisor se encendio en esta misma ejecucion se suman 3 segundos.
+        required: false
+        default: 0
+        selector:
+          number:
+            min: 0
+            max: 20
+            unit_of_measurement: s
+      altavoz:
+        name: Altavoz
+        description: >-
+          Opcional. Parlante (por ejemplo un Echo con Alexa Media Player) que se
+          conecta al televisor por Bluetooth para sacar el sonido.
+        required: false
+        selector:
+          entity:
+            domain: media_player
+      altavoz_fuente:
+        name: Fuente del altavoz
+        description: >-
+          Opcional. Nombre de la fuente Bluetooth del altavoz, tal como aparece
+          en su lista de fuentes (por ejemplo «LG TV[Tele]»).
+        required: false
+        selector:
+          text:
+      volumen_minimo:
+        name: Volumen minimo
+        description: >-
+          Volumen minimo del televisor en la salida de sonido nueva, de 0 a 1.
+          Solo se sube el volumen; nunca se baja. Por defecto 0.2.
+        required: false
+        default: 0.2
+        selector:
+          number:
+            min: 0
+            max: 1
+            step: 0.05
+            mode: slider
+    sequence:
+      # Tras reiniciar Home Assistant, states.media_player puede estar vacio un
+      # rato. Espera acotada a que aparezca antes de resolver el nombre.
+      - if:
+          - condition: template
+            value_template: >-
+              {{ entidad is defined and entidad is string
+                 and (entidad | trim) != ''
+                 and not (entidad | trim).startswith('media_player.') }}
+        then:
+          - wait_template: >-
+              {{ states.media_player
+                 | selectattr('state', 'ne', 'unknown')
+                 | selectattr('state', 'ne', 'unavailable')
+                 | list | count > 0 }}
+            timeout: "00:00:10"
+            continue_on_timeout: true
+      - variables:
+          # Resuelve nombre o entity_id a un media_player real una sola vez.
+          entidad_tv: >-
+            {%- set ns = namespace(r='', exact='', part=[], web=[]) -%}
+            {%- if entidad is defined and entidad is string -%}
+              {%- set e = entidad | trim -%}
+              {%- set v = e | lower -%}
+              {%- set ns.r = e -%}
+              {%- if v != '' -%}
+                {%- set mps = states.media_player | list -%}
+                {%- set ids = mps | map(attribute='entity_id') | list -%}
+                {%- if v in ids -%}
+                  {%- set ns.r = v -%}
+                {%- else -%}
+                  {%- for s in mps -%}
+                    {%- set n = (s.name | string | trim | lower) -%}
+                    {%- if n == v -%}{%- set ns.exact = s.entity_id -%}{%- endif -%}
+                    {%- if n != '' and (v in n or n in v) -%}
+                      {%- set ns.part = ns.part + [s.entity_id] -%}
+                    {%- endif -%}
+                  {%- endfor -%}
+                  {%- if ns.exact -%}
+                    {%- set ns.r = ns.exact -%}
+                  {%- elif ns.part | length == 1 -%}
+                    {%- set ns.r = ns.part[0] -%}
+                  {%- else -%}
+                    {%- for w in integration_entities('webostv') -%}
+                      {%- if w is string and w.startswith('media_player.') -%}
+                        {%- set ns.web = ns.web + [w] -%}
+                      {%- endif -%}
+                    {%- endfor -%}
+                    {%- if ns.web | length == 1 -%}{%- set ns.r = ns.web[0] -%}{%- endif -%}
+                  {%- endif -%}
+                {%- endif -%}
+              {%- endif -%}
+            {%- endif -%}
+            {{- ns.r -}}
+          # Un solo dict: HA no reinterpreta el contenido de los valores, asi
+          # que "1.50" sigue siendo el texto "1.50" y no el numero 1.5.
+          # Escalares numericos o booleanos se convierten a texto; null, listas
+          # y mapas se tratan como ausentes.
+          datos_youtube: >-
+            {% set b = busqueda if busqueda is defined else none %}
+            {% set v = video if video is defined else none %}
+            {% set bt = (b | string | replace('\n', ' ') | replace('\r', ' ') | trim)
+               if (b is string or b is number or b is boolean) else '' %}
+            {% set vt = (v | string | trim)
+               if (v is string or v is number or v is boolean) else '' %}
+            {% set url = ('https://www.youtube.com/tv?v=' ~ vt) if vt != ''
+               else ('https://www.youtube.com/tv?q=' ~ (bt | string | urlencode)) %}
+            {{ {'busqueda': bt, 'video': vt, 'url': url} }}
+          # Altavoz Bluetooth opcional. Solo cuenta si ambos campos llegan como
+          # textos no vacios y el altavoz es un media_player.
+          altavoz_limpio: >-
+            {%- set a = altavoz if altavoz is defined else none -%}
+            {%- set e = (a | string | trim) if a is string else '' -%}
+            {{- e if e.startswith('media_player.') and (e | length) > 13 else '' -}}
+          altavoz_fuente_limpia: >-
+            {%- set f = altavoz_fuente if altavoz_fuente is defined else none -%}
+            {{- (f | string | trim) if f is string else '' -}}
+          altavoz_solicitado: >-
+            {{ altavoz_limpio != '' and altavoz_fuente_limpia != '' }}
+          ayudante_existe: >-
+            {{ states
+               | selectattr('entity_id', 'eq', 'input_text.asistente_tele_conexion')
+               | list | count > 0 }}
+          conexion_actual: >-
+            {%- if ayudante_existe -%}
+              {{ states('input_text.asistente_tele_conexion') }}
+            {%- endif -%}
+          conexion_previa_tv: >-
+            {%- set p = conexion_actual.split('|') if '|' in conexion_actual else [] -%}
+            {%- set t = p[0] | trim if p | length >= 2 else '' -%}
+            {{- t if t.startswith('media_player.') and (t | length) > 13 else '' -}}
+          conexion_previa_altavoz: >-
+            {%- set p = conexion_actual.split('|') if '|' in conexion_actual else [] -%}
+            {%- set a = p[1] | trim if p | length >= 2 else '' -%}
+            {{- a if a.startswith('media_player.') and (a | length) > 13 else '' -}}
+          conexion_previa_salida: >-
+            {%- set p = conexion_actual.split('|') if '|' in conexion_actual else [] -%}
+            {%- set s = p[2] | trim if p | length >= 3 else '' -%}
+            {%- set salidas = ['tv_speaker', 'external_speaker', 'external_optical',
+                 'external_arc', 'lineout', 'headphone', 'tv_external_speaker',
+                 'tv_speaker_headphone', 'bt_soundbar'] -%}
+            {{- s if s in salidas else '' -}}
+          salida_sonido_texto: >-
+            {%- set s = salida_sonido if salida_sonido is defined else none -%}
+            {{- (s | trim) if s is string else '' -}}
+          salida_sonido_norm: >-
+            {%- set salidas = ['tv_speaker', 'external_speaker', 'external_optical',
+                 'external_arc', 'lineout', 'headphone', 'tv_external_speaker',
+                 'tv_speaker_headphone', 'bt_soundbar'] -%}
+            {{- salida_sonido_texto if salida_sonido_texto in salidas else '' -}}
+          # Un valor no numerico cae al 0.2 por defecto; luego se acota a 0..1.
+          volumen_minimo_norm: >-
+            {%- set v = volumen_minimo
+               if (volumen_minimo is defined and volumen_minimo is number
+                   and volumen_minimo is not boolean)
+               else 0.2 -%}
+            {{- [[0.0, v] | max, 1.0] | min -}}
+          resultado: fallo
+          motivo: ""
+      # Tras reiniciar HA, el webOS puede seguir unknown/unavailable: espera
+      # hasta 10 s a que tenga estado real antes de decidir disponibilidad.
+      - if:
+          - condition: template
+            value_template: >-
+              {{ entidad_tv is string
+                 and entidad_tv.startswith('media_player.') }}
+        then:
+          - wait_template: >-
+              {{ states(entidad_tv) not in ['unknown', 'unavailable'] }}
+            timeout: "00:00:10"
+            continue_on_timeout: true
+      - choose:
+          - conditions:
+              - condition: template
+                value_template: >-
+                  {{ entidad_tv is not string
+                     or not entidad_tv.startswith('media_player.')
+                     or states(entidad_tv) in ['unknown', 'unavailable'] }}
+            sequence:
+              - variables:
+                  motivo: "televisor no disponible"
+          - conditions:
+              - condition: template
+                value_template: "{{ entidad_tv not in integration_entities('webostv') }}"
+            sequence:
+              - variables:
+                  motivo: "la entidad no es un televisor webOS"
+          - conditions:
+              - condition: template
+                value_template: >-
+                  {{ datos_youtube['busqueda'] == '' and datos_youtube['video'] == '' }}
+            sequence:
+              - variables:
+                  motivo: "falta busqueda o video"
+          - conditions:
+              - condition: template
+                value_template: >-
+                  {{ datos_youtube['busqueda'] != '' and datos_youtube['video'] != '' }}
+            sequence:
+              - variables:
+                  motivo: "usa busqueda o video, no ambos"
+          - conditions:
+              - condition: template
+                value_template: >-
+                  {{ datos_youtube['busqueda'] != ''
+                     and (datos_youtube['busqueda'] | length) > 100 }}
+            sequence:
+              - variables:
+                  motivo: "busqueda demasiado larga (maximo 100)"
+          - conditions:
+              - condition: template
+                value_template: >-
+                  {{ datos_youtube['video'] != ''
+                     and not (datos_youtube['video'] | regex_match('^[A-Za-z0-9_-]{11}$')) }}
+            sequence:
+              - variables:
+                  motivo: "video invalido"
+        default:
+          - variables:
+              # Se fija antes de tocar el televisor: si hubo que encenderlo, la
+              # app tarda mas en cargar y el ENTER necesita mas espera.
+              encendido_ahora: >-
+                {{ states(entidad_tv) in ['off', 'unknown', 'unavailable'] }}
+          - if:
+              - condition: template
+                value_template: "{{ encendido_ahora | bool }}"
+            then:
+              # Borra las marcas de retorno antes de encender: este encendido
+              # es un pedido explicito y no debe disparar la automatizacion.
+              - if:
+                  - condition: template
+                    value_template: >-
+                      {{ conexion_previa_tv == entidad_tv
+                         and conexion_previa_altavoz != '' }}
+                then:
+                  - action: input_text.set_value
+                    target:
+                      entity_id: input_text.asistente_tele_conexion
+                    data:
+                      value: >-
+                        {{ conexion_previa_tv }}|{{ conexion_previa_altavoz }}|{{ conexion_previa_salida }}|0|0
+              # Tras reiniciar HA webOS puede rechazar turn_on hasta que cargan
+              # las automatizaciones: reintenta acotado sin mirar
+              # supported_features. Tres intentos de 4 s y una espera final
+              # de 8 s: peor caso del encendido, unos 20 s.
+              - repeat:
+                  sequence:
+                    - action: media_player.turn_on
+                      target:
+                        entity_id: "{{ entidad_tv }}"
+                      continue_on_error: true
+                    - wait_template: "{{ is_state(entidad_tv, 'on') }}"
+                      timeout: "00:00:04"
+                      continue_on_timeout: true
+                  until:
+                    - condition: template
+                      value_template: >-
+                        {{ is_state(entidad_tv, 'on') or repeat.index >= 3 }}
+              # webOS marca on cuando su coordinador reconecta, cada 10 s.
+              # Los 12 s del bucle pueden vencer antes de ese sondeo.
+              - wait_template: "{{ is_state(entidad_tv, 'on') }}"
+                timeout: "00:00:08"
+                continue_on_timeout: true
+          - if:
+              - condition: template
+                value_template: >-
+                  {{ states(entidad_tv) in ['off', 'unknown', 'unavailable'] }}
+            then:
+              - variables:
+                  motivo: "el televisor no esta encendido"
+            else:
+              # Comando y payload fijos en un solo dict: solo cambia la URL.
+              - action: webostv.command
+                target:
+                  entity_id: "{{ entidad_tv }}"
+                data: >-
+                  {{ {'command': 'system.launcher/launch',
+                      'payload': {'id': 'youtube.leanback.v4',
+                                  'contentId': datos_youtube['url'],
+                                  'params': {'contentTarget': datos_youtube['url']}}} }}
+              # Lanza la conexion del altavoz en paralelo con la espera del
+              # perfil, como en master: no bloquea el ENTER. La misma logica
+              # que asistente_tele_conectar: cambia de parlante sin dejar el
+              # anterior conectado y anota la conexion propia. Un fallo no
+              # corta la apertura.
+              - if:
+                  - condition: template
+                    value_template: "{{ altavoz_solicitado }}"
+                then:
+                  - action: script.turn_on
+                    target:
+                      entity_id: script.asistente_tele_altavoz
+                    data:
+                      variables:
+                        entidad: "{{ entidad_tv }}"
+                        altavoz: "{{ altavoz_limpio }}"
+                        altavoz_fuente: "{{ altavoz_fuente_limpia }}"
+                        salida_sonido: "{{ salida_sonido_norm }}"
+              # La app de YouTube puede tardar en aparecer. Cuando su
+              # "source" ya es YouTube (aunque sea el selector de perfil), el
+              # video pedido sigue ahi: un solo ENTER abre exactamente ese
+              # video. Nunca se relanza la app.
+              - wait_template: >-
+                  {{ state_attr(entidad_tv, 'source') == 'YouTube' }}
+                timeout: "00:00:15"
+                continue_on_timeout: true
+              - variables:
+                  espera_perfil_seg: >-
+                    {%- if espera_perfil is defined
+                           and espera_perfil is not none
+                           and espera_perfil is not boolean -%}
+                      {%- set base = espera_perfil | int(0) -%}
+                    {%- else -%}
+                      {%- set base = 0 -%}
+                    {%- endif -%}
+                    {{ base + (3 if encendido_ahora | bool else 0) if 1 <= base <= 20 else 0 }}
+              - if:
+                  - condition: template
+                    value_template: "{{ espera_perfil_seg > 0 }}"
+                then:
+                  - delay:
+                      seconds: "{{ espera_perfil_seg }}"
+                  - action: webostv.button
+                    target:
+                      entity_id: "{{ entidad_tv }}"
+                    data:
+                      button: ENTER
+                    continue_on_error: true
+              - variables:
+                  resultado: listo
+                  motivo: ""
+      # Opcional: cambia la salida de audio despues de encender y abrir. Si
+      # falla, la app ya quedo abierta: se registra una sola vez y se sigue.
+      - if:
+          - condition: template
+            value_template: >-
+              {{ resultado == 'listo' and salida_sonido_norm != '' }}
+        then:
+          # Espera al parlante solo antes de cambiar la salida de sonido.
+          - if:
+              - condition: template
+                value_template: "{{ altavoz_solicitado }}"
+            then:
+              - wait_template: >-
+                  {{ not is_state('script.asistente_tele_altavoz', 'on') }}
+                timeout: "00:00:15"
+                continue_on_timeout: true
+          # Decide por el estado real del parlante, no solo por el ayudante:
+          # ya conectado a mano o una conexion fallida no esperan sin sentido.
+          - variables:
+              altavoz_conectado: >-
+                {%- if not altavoz_solicitado -%}true
+                {%- else -%}
+                  {{ (state_attr(altavoz_limpio, 'source') | string) == altavoz_fuente_limpia }}
+                {%- endif -%}
+          - if:
+              - condition: template
+                value_template: "{{ altavoz_conectado | bool }}"
+            then:
+              - action: webostv.select_sound_output
+                target:
+                  entity_id: "{{ entidad_tv }}"
+                data:
+                  sound_output: "{{ salida_sonido_norm }}"
+                continue_on_error: true
+              # La entidad puede tardar en reflejar la nueva salida; su
+              # volume_level puede seguir siendo el de la salida anterior. Se
+              # espera acotado a que sound_output coincida y un segundo fijo para
+              # que se actualice el volumen antes de leerlo.
+              - wait_template: >-
+                  {{ state_attr(entidad_tv, 'sound_output') == salida_sonido_norm }}
+                timeout: "00:00:05"
+                continue_on_timeout: true
+              - delay:
+                  seconds: 1
+              # El televisor puede quedar en volumen 0 en la salida Bluetooth, lo
+              # que suena a silencio. Solo se sube hasta el minimo; nunca se baja.
+              - if:
+                  - condition: template
+                    value_template: >-
+                      {{ state_attr(entidad_tv, 'sound_output')
+                            == salida_sonido_norm
+                         and state_attr(entidad_tv, 'volume_level') is number
+                         and (state_attr(entidad_tv, 'volume_level')
+                              < volumen_minimo_norm) }}
+                then:
+                  - action: media_player.volume_set
+                    target:
+                      entity_id: "{{ entidad_tv }}"
+                    data:
+                      volume_level: "{{ volumen_minimo_norm }}"
+                    continue_on_error: true
+            else:
+              - variables:
+                  resultado: fallo
+                  motivo: "no pude conectar el altavoz"
+      - variables:
+          salida: >-
+            {{ {'resultado': resultado,
+                'busqueda': datos_youtube['busqueda'],
+                'video': datos_youtube['video'],
+                'url': datos_youtube['url'],
+                'motivo': motivo} }}
+      - stop: "Busqueda de YouTube procesada"
+        response_variable: salida
+
+  asistente_tele_sonido:
+    alias: "Asistente: devolver el sonido a la tele"
+    description: >-
+      Devuelve el sonido del televisor a la salida que tenia antes de conectar
+      un altavoz (tv_speaker si no se conoce) y, si se indica un altavoz
+      Bluetooth, lo desconecta despues. Usalo para «vuelve el sonido a la
+      tele», «que suene en la tele» o «desconecta el parlante». No enciende un
+      televisor apagado.
+    mode: queued
+    max: 10
+    trace:
+      stored_traces: 0
+    fields:
+      entidad:
+        name: Televisor
+        description: "Televisor que se quiere controlar: su entity_id de media_player o su nombre (por ejemplo «TV sala»)."
+        required: true
+        selector:
+          entity:
+            domain: media_player
+            integration: webostv
+      salida_sonido:
+        name: Salida de sonido
+        description: >-
+          Opcional. Salida de audio del televisor; si falta, usa la salida
+          previa guardada para esa tele o tv_speaker.
+        required: false
+        default: tv_speaker
+        selector:
+          select:
+            options:
+              - tv_speaker
+              - external_speaker
+              - external_optical
+              - external_arc
+              - lineout
+              - headphone
+              - tv_external_speaker
+              - tv_speaker_headphone
+              - bt_soundbar
+      altavoz:
+        name: Altavoz
+        description: >-
+          Opcional. Parlante (por ejemplo de Alexa Media Player) conectado al
+          televisor por Bluetooth; si se indica, se desconecta despues de
+          devolver el sonido a la tele.
+        required: false
+        selector:
+          entity:
+            domain: media_player
+    sequence:
+      # Tras reiniciar Home Assistant, states.media_player puede estar vacio un
+      # rato. Espera acotada a que aparezca antes de resolver el nombre.
+      - if:
+          - condition: template
+            value_template: >-
+              {{ entidad is defined and entidad is string
+                 and (entidad | trim) != ''
+                 and not (entidad | trim).startswith('media_player.') }}
+        then:
+          - wait_template: >-
+              {{ states.media_player
+                 | selectattr('state', 'ne', 'unknown')
+                 | selectattr('state', 'ne', 'unavailable')
+                 | list | count > 0 }}
+            timeout: "00:00:10"
+            continue_on_timeout: true
+      - variables:
+          # Resuelve nombre o entity_id a un media_player real una sola vez.
+          entidad_tv: >-
+            {%- set ns = namespace(r='', exact='', part=[], web=[]) -%}
+            {%- if entidad is defined and entidad is string -%}
+              {%- set e = entidad | trim -%}
+              {%- set v = e | lower -%}
+              {%- set ns.r = e -%}
+              {%- if v != '' -%}
+                {%- set mps = states.media_player | list -%}
+                {%- set ids = mps | map(attribute='entity_id') | list -%}
+                {%- if v in ids -%}
+                  {%- set ns.r = v -%}
+                {%- else -%}
+                  {%- for s in mps -%}
+                    {%- set n = (s.name | string | trim | lower) -%}
+                    {%- if n == v -%}{%- set ns.exact = s.entity_id -%}{%- endif -%}
+                    {%- if n != '' and (v in n or n in v) -%}
+                      {%- set ns.part = ns.part + [s.entity_id] -%}
+                    {%- endif -%}
+                  {%- endfor -%}
+                  {%- if ns.exact -%}
+                    {%- set ns.r = ns.exact -%}
+                  {%- elif ns.part | length == 1 -%}
+                    {%- set ns.r = ns.part[0] -%}
+                  {%- else -%}
+                    {%- for w in integration_entities('webostv') -%}
+                      {%- if w is string and w.startswith('media_player.') -%}
+                        {%- set ns.web = ns.web + [w] -%}
+                      {%- endif -%}
+                    {%- endfor -%}
+                    {%- if ns.web | length == 1 -%}{%- set ns.r = ns.web[0] -%}{%- endif -%}
+                  {%- endif -%}
+                {%- endif -%}
+              {%- endif -%}
+            {%- endif -%}
+            {{- ns.r -}}
+          altavoz_limpio: >-
+            {%- set a = altavoz if altavoz is defined else none -%}
+            {%- set e = (a | string | trim) if a is string else '' -%}
+            {{- e if e.startswith('media_player.') and (e | length) > 13 else '' -}}
+          altavoz_solicitado: >-
+            {{ altavoz_limpio != '' }}
+          ayudante_existe: >-
+            {{ states
+               | selectattr('entity_id', 'eq', 'input_text.asistente_tele_conexion')
+               | list | count > 0 }}
+          conexion_actual: >-
+            {%- if ayudante_existe -%}
+              {{ states('input_text.asistente_tele_conexion') }}
+            {%- endif -%}
+          conexion_tv: >-
+            {%- set p = conexion_actual.split('|') if '|' in conexion_actual else [] -%}
+            {%- set t = p[0] | trim if p | length >= 2 else '' -%}
+            {{- t if t.startswith('media_player.') and (t | length) > 13 else '' -}}
+          conexion_altavoz: >-
+            {%- set p = conexion_actual.split('|') if '|' in conexion_actual else [] -%}
+            {%- set a = p[1] | trim if p | length >= 2 else '' -%}
+            {{- a if a.startswith('media_player.') and (a | length) > 13 else '' -}}
+          conexion_previa: >-
+            {%- set p = conexion_actual.split('|') if '|' in conexion_actual else [] -%}
+            {%- set s = p[2] | trim if p | length >= 3 else '' -%}
+            {%- set salidas = ['tv_speaker', 'external_speaker', 'external_optical',
+                 'external_arc', 'lineout', 'headphone', 'tv_external_speaker',
+                 'tv_speaker_headphone', 'bt_soundbar'] -%}
+            {{- s if s in salidas else '' -}}
+          # La salida pedida se normaliza a texto; vacia o ausente usa la
+          # salida previa guardada para esta tele (si es valida) y, si no se
+          # conoce, tv_speaker. Un valor desconocido se rechaza sin tocar la tele.
+          salida_sonido_texto: >-
+            {%- set s = salida_sonido if salida_sonido is defined else none -%}
+            {%- if s is none -%}{%- set t = '' -%}
+            {%- elif s is string -%}{%- set t = s | trim -%}
+            {%- else -%}{%- set t = s | string -%}
+            {%- endif -%}
+            {{- t -}}
+          salida_sonido_valida: >-
+            {{ salida_sonido_texto in ['tv_speaker', 'external_speaker',
+                 'external_optical', 'external_arc', 'lineout', 'headphone',
+                 'tv_external_speaker', 'tv_speaker_headphone', 'bt_soundbar'] }}
+          salida_sonido_error: >-
+            {{ salida_sonido_texto != '' and not salida_sonido_valida }}
+          salida_sonido_norm: >-
+            {%- if salida_sonido_valida -%}{{ salida_sonido_texto }}
+            {%- elif salida_sonido_texto == '' and conexion_tv == entidad_tv
+                     and conexion_previa != '' -%}{{ conexion_previa }}
+            {%- else -%}tv_speaker{%- endif -%}
+          resultado: fallo
+          motivo: ""
+      # Tras reiniciar HA, el webOS puede seguir unknown/unavailable: espera
+      # hasta 10 s a que tenga estado real antes de decidir disponibilidad.
+      - if:
+          - condition: template
+            value_template: >-
+              {{ entidad_tv is string
+                 and entidad_tv.startswith('media_player.') }}
+        then:
+          - wait_template: >-
+              {{ states(entidad_tv) not in ['unknown', 'unavailable'] }}
+            timeout: "00:00:10"
+            continue_on_timeout: true
+      - choose:
+          - conditions:
+              - condition: template
+                value_template: >-
+                  {{ entidad_tv is not string
+                     or not entidad_tv.startswith('media_player.')
+                     or states(entidad_tv) in ['unknown', 'unavailable'] }}
+            sequence:
+              - variables:
+                  motivo: "televisor no disponible"
+          - conditions:
+              - condition: template
+                value_template: "{{ entidad_tv not in integration_entities('webostv') }}"
+            sequence:
+              - variables:
+                  motivo: "la entidad no es un televisor webOS"
+          - conditions:
+              - condition: template
+                value_template: "{{ salida_sonido_error }}"
+            sequence:
+              - variables:
+                  motivo: "salida de sonido no permitida"
+          - conditions:
+              - condition: template
+                value_template: >-
+                  {{ states(entidad_tv) in ['off', 'unknown', 'unavailable'] }}
+            sequence:
+              - variables:
+                  motivo: "el televisor no esta encendido"
+        default:
+          # La entidad puede tardar en reflejar la nueva salida; se espera
+          # acotado a que sound_output coincida.
+          - action: webostv.select_sound_output
+            target:
+              entity_id: "{{ entidad_tv }}"
+            data:
+              sound_output: "{{ salida_sonido_norm }}"
+            continue_on_error: true
+          - wait_template: >-
+              {{ state_attr(entidad_tv, 'sound_output') == salida_sonido_norm }}
+            timeout: "00:00:05"
+            continue_on_timeout: true
+          - if:
+              - condition: template
+                value_template: >-
+                  {{ state_attr(entidad_tv, 'sound_output') == salida_sonido_norm }}
+            then:
+              - variables:
+                  resultado: listo
+                  motivo: ""
+            else:
+              - variables:
+                  motivo: "no pude confirmar el cambio de sonido"
+          # Si la tele no confirmo la salida nueva, no se suelta el altavoz ni
+          # se borra el ayudante: sigue sonando por el Echo y se puede reintentar.
+          # Confirmado el cambio, se desconecta del Bluetooth con la fuente local
+          # de Alexa Media Player (un fallo del parlante no cambia el resultado
+          # del televisor) y se limpia el ayudante solo si es de esta misma tele.
+          - if:
+              - condition: template
+                value_template: "{{ resultado == 'listo' }}"
+            then:
+              - if:
+                  - condition: template
+                    value_template: "{{ altavoz_solicitado }}"
+                then:
+                  - action: media_player.select_source
+                    target:
+                      entity_id: "{{ altavoz_limpio }}"
+                    data:
+                      source: "Local Speaker"
+                    continue_on_error: true
+              - if:
+                  - condition: template
+                    value_template: >-
+                      {{ conexion_tv == entidad_tv
+                         and conexion_altavoz != ''
+                         and conexion_altavoz != altavoz_limpio }}
+                then:
+                  - action: media_player.select_source
+                    target:
+                      entity_id: "{{ conexion_altavoz }}"
+                    data:
+                      source: "Local Speaker"
+                    continue_on_error: true
+              - if:
+                  - condition: template
+                    value_template: >-
+                      {{ ayudante_existe and conexion_tv == entidad_tv }}
+                then:
+                  - action: input_text.set_value
+                    target:
+                      entity_id: input_text.asistente_tele_conexion
+                    data:
+                      value: ""
+      - variables:
+          salida: >-
+            {{ {'resultado': resultado,
+                'salida_sonido': salida_sonido_norm,
+                'motivo': motivo} }}
+      - stop: "Sonido del televisor procesado"
+        response_variable: salida
+
+  asistente_tele_texto:
+    alias: "Asistente: escribir texto en el televisor"
+    description: >-
+      Escribe el texto indicado en el campo de texto activo del televisor usando
+      el teclado nativo. Solo funciona cuando hay un campo de texto enfocado con
+      el teclado en pantalla abierto. Por defecto envia Enter despues de escribir;
+      usa enviar=false para solo escribir.
+    mode: queued
+    max: 10
+    trace:
+      stored_traces: 0
+    fields:
+      entidad:
+        name: Televisor
+        description: "Televisor que se quiere controlar: su entity_id de media_player o su nombre (por ejemplo «TV sala»)."
+        required: true
+        selector:
+          entity:
+            domain: media_player
+            integration: webostv
+      texto:
+        name: Texto
+        description: "Texto a escribir (maximo 100 caracteres)."
+        required: true
+        selector:
+          text:
+      enviar:
+        name: Enviar
+        description: "Si es true (por defecto), pulsa Enter despues de escribir."
+        required: false
+        default: true
+        selector:
+          boolean:
+    sequence:
+      # Tras reiniciar Home Assistant, states.media_player puede estar vacio un
+      # rato. Espera acotada a que aparezca antes de resolver el nombre.
+      - if:
+          - condition: template
+            value_template: >-
+              {{ entidad is defined and entidad is string
+                 and (entidad | trim) != ''
+                 and not (entidad | trim).startswith('media_player.') }}
+        then:
+          - wait_template: >-
+              {{ states.media_player
+                 | selectattr('state', 'ne', 'unknown')
+                 | selectattr('state', 'ne', 'unavailable')
+                 | list | count > 0 }}
+            timeout: "00:00:10"
+            continue_on_timeout: true
+      - variables:
+          # Resuelve nombre o entity_id a un media_player real una sola vez.
+          entidad_tv: >-
+            {%- set ns = namespace(r='', exact='', part=[], web=[]) -%}
+            {%- if entidad is defined and entidad is string -%}
+              {%- set e = entidad | trim -%}
+              {%- set v = e | lower -%}
+              {%- set ns.r = e -%}
+              {%- if v != '' -%}
+                {%- set mps = states.media_player | list -%}
+                {%- set ids = mps | map(attribute='entity_id') | list -%}
+                {%- if v in ids -%}
+                  {%- set ns.r = v -%}
+                {%- else -%}
+                  {%- for s in mps -%}
+                    {%- set n = (s.name | string | trim | lower) -%}
+                    {%- if n == v -%}{%- set ns.exact = s.entity_id -%}{%- endif -%}
+                    {%- if n != '' and (v in n or n in v) -%}
+                      {%- set ns.part = ns.part + [s.entity_id] -%}
+                    {%- endif -%}
+                  {%- endfor -%}
+                  {%- if ns.exact -%}
+                    {%- set ns.r = ns.exact -%}
+                  {%- elif ns.part | length == 1 -%}
+                    {%- set ns.r = ns.part[0] -%}
+                  {%- else -%}
+                    {%- for w in integration_entities('webostv') -%}
+                      {%- if w is string and w.startswith('media_player.') -%}
+                        {%- set ns.web = ns.web + [w] -%}
+                      {%- endif -%}
+                    {%- endfor -%}
+                    {%- if ns.web | length == 1 -%}{%- set ns.r = ns.web[0] -%}{%- endif -%}
+                  {%- endif -%}
+                {%- endif -%}
+              {%- endif -%}
+            {%- endif -%}
+            {{- ns.r -}}
+          # Un solo dict: HA no reinterpreta el texto, asi que "1234" o "1.50"
+          # llegan como esos mismos textos y no como numero.
+          datos_texto: >-
+            {% set t = texto if texto is defined else none %}
+            {% set limpio = (t | string | replace('\n', ' ') | replace('\r', ' ') | trim)
+               if (t is string or t is number or t is boolean) else '' %}
+            {{ {'texto': (limpio | string)[:100]} }}
+          # Solo un booleano explicito cambia el valor por defecto; null o un
+          # tipo raro se tratan como ausentes y dejan enviar en true.
+          enviar_final: >-
+            {{ (enviar if (enviar is defined and enviar is boolean) else true) }}
+          resultado: fallo
+          motivo: ""
+      # Tras reiniciar HA, el webOS puede seguir unknown/unavailable: espera
+      # hasta 10 s a que tenga estado real antes de decidir disponibilidad.
+      - if:
+          - condition: template
+            value_template: >-
+              {{ entidad_tv is string
+                 and entidad_tv.startswith('media_player.') }}
+        then:
+          - wait_template: >-
+              {{ states(entidad_tv) not in ['unknown', 'unavailable'] }}
+            timeout: "00:00:10"
+            continue_on_timeout: true
+      - choose:
+          - conditions:
+              - condition: template
+                value_template: >-
+                  {{ entidad_tv is not string
+                     or not entidad_tv.startswith('media_player.')
+                     or states(entidad_tv) in ['unknown', 'unavailable'] }}
+            sequence:
+              - variables:
+                  motivo: "televisor no disponible"
+          - conditions:
+              - condition: template
+                value_template: "{{ entidad_tv not in integration_entities('webostv') }}"
+            sequence:
+              - variables:
+                  motivo: "la entidad no es un televisor webOS"
+          - conditions:
+              - condition: template
+                value_template: "{{ datos_texto['texto'] == '' }}"
+            sequence:
+              - variables:
+                  motivo: "texto vacio"
+          - conditions:
+              - condition: template
+                value_template: >-
+                  {{ states(entidad_tv) in ['off', 'unknown', 'unavailable'] }}
+            sequence:
+              - variables:
+                  motivo: "el televisor no esta encendido"
+        default:
+          # Comando y payload fijos en un solo dict; el LLM solo aporta el texto.
+          - action: webostv.command
+            target:
+              entity_id: "{{ entidad_tv }}"
+            data: >-
+              {{ {'command': 'com.webos.service.ime/insertText',
+                  'payload': {'text': datos_texto['texto'], 'replace': True}} }}
+          - if:
+              - condition: template
+                value_template: "{{ enviar_final }}"
+            then:
+              - action: webostv.command
+                target:
+                  entity_id: "{{ entidad_tv }}"
+                data:
+                  command: "com.webos.service.ime/sendEnterKey"
+          - variables:
+              resultado: listo
+              motivo: ""
+      - variables:
+          salida: >-
+            {{ {'resultado': resultado, 'texto': datos_texto['texto'],
+                'enviado': enviar_final, 'motivo': motivo} }}
+      - stop: "Texto del televisor procesado"
+        response_variable: salida
+
+  asistente_tele_reproductor:
+    alias: "Asistente: reproducir, canales y encendido del televisor"
+    description: >-
+      Controla la reproduccion y el encendido del televisor. Acciones: encender,
+      apagar, play, pausa, detener, siguiente, anterior, silenciar,
+      activar_sonido, canal_arriba y canal_abajo. Usa esta herramienta para
+      encender o apagar el televisor, para reproducir o pausar, para silenciarlo
+      y para cambiar de canal. Si el televisor esta apagado, las acciones que no
+      son encender o apagar esperan unos segundos y fallan.
+    mode: queued
+    max: 10
+    trace:
+      stored_traces: 0
+    fields:
+      entidad:
+        name: Televisor
+        description: "Televisor que se quiere controlar: su entity_id de media_player o su nombre (por ejemplo «TV sala»)."
+        required: true
+        selector:
+          entity:
+            domain: media_player
+            integration: webostv
+      accion:
+        name: Accion
+        description: >-
+          Que hacer: encender, apagar, play, pausa, detener, siguiente, anterior,
+          silenciar, activar_sonido, canal_arriba o canal_abajo.
+        required: true
+        selector:
+          select:
+            options:
+              - encender
+              - apagar
+              - play
+              - pausa
+              - detener
+              - siguiente
+              - anterior
+              - silenciar
+              - activar_sonido
+              - canal_arriba
+              - canal_abajo
+    sequence:
+      # Tras reiniciar Home Assistant, states.media_player puede estar vacio un
+      # rato. Espera acotada a que aparezca antes de resolver el nombre.
+      - if:
+          - condition: template
+            value_template: >-
+              {{ entidad is defined and entidad is string
+                 and (entidad | trim) != ''
+                 and not (entidad | trim).startswith('media_player.') }}
+        then:
+          - wait_template: >-
+              {{ states.media_player
+                 | selectattr('state', 'ne', 'unknown')
+                 | selectattr('state', 'ne', 'unavailable')
+                 | list | count > 0 }}
+            timeout: "00:00:10"
+            continue_on_timeout: true
+      - variables:
+          # Resuelve nombre o entity_id a un media_player real una sola vez.
+          entidad_tv: >-
+            {%- set ns = namespace(r='', exact='', part=[], web=[]) -%}
+            {%- if entidad is defined and entidad is string -%}
+              {%- set e = entidad | trim -%}
+              {%- set v = e | lower -%}
+              {%- set ns.r = e -%}
+              {%- if v != '' -%}
+                {%- set mps = states.media_player | list -%}
+                {%- set ids = mps | map(attribute='entity_id') | list -%}
+                {%- if v in ids -%}
+                  {%- set ns.r = v -%}
+                {%- else -%}
+                  {%- for s in mps -%}
+                    {%- set n = (s.name | string | trim | lower) -%}
+                    {%- if n == v -%}{%- set ns.exact = s.entity_id -%}{%- endif -%}
+                    {%- if n != '' and (v in n or n in v) -%}
+                      {%- set ns.part = ns.part + [s.entity_id] -%}
+                    {%- endif -%}
+                  {%- endfor -%}
+                  {%- if ns.exact -%}
+                    {%- set ns.r = ns.exact -%}
+                  {%- elif ns.part | length == 1 -%}
+                    {%- set ns.r = ns.part[0] -%}
+                  {%- else -%}
+                    {%- for w in integration_entities('webostv') -%}
+                      {%- if w is string and w.startswith('media_player.') -%}
+                        {%- set ns.web = ns.web + [w] -%}
+                      {%- endif -%}
+                    {%- endfor -%}
+                    {%- if ns.web | length == 1 -%}{%- set ns.r = ns.web[0] -%}{%- endif -%}
+                  {%- endif -%}
+                {%- endif -%}
+              {%- endif -%}
+            {%- endif -%}
+            {{- ns.r -}}
+          accion_norm: >-
+            {{ (accion | trim | lower) if accion is defined and accion is string else '' }}
+          acciones_permitidas:
+            - encender
+            - apagar
+            - play
+            - pausa
+            - detener
+            - siguiente
+            - anterior
+            - silenciar
+            - activar_sonido
+            - canal_arriba
+            - canal_abajo
+          resultado: fallo
+          motivo: ""
+      # Tras reiniciar HA, el webOS puede seguir unknown/unavailable: espera
+      # hasta 10 s a que tenga estado real antes de decidir disponibilidad.
+      - if:
+          - condition: template
+            value_template: >-
+              {{ entidad_tv is string
+                 and entidad_tv.startswith('media_player.') }}
+        then:
+          - wait_template: >-
+              {{ states(entidad_tv) not in ['unknown', 'unavailable'] }}
+            timeout: "00:00:10"
+            continue_on_timeout: true
+      - choose:
+          - conditions:
+              - condition: template
+                value_template: >-
+                  {{ entidad_tv is not string
+                     or not entidad_tv.startswith('media_player.')
+                     or states(entidad_tv) in ['unknown', 'unavailable'] }}
+            sequence:
+              - variables:
+                  motivo: "televisor no disponible"
+          - conditions:
+              - condition: template
+                value_template: "{{ entidad_tv not in integration_entities('webostv') }}"
+            sequence:
+              - variables:
+                  motivo: "la entidad no es un televisor webOS"
+          - conditions:
+              - condition: template
+                value_template: "{{ accion_norm not in acciones_permitidas }}"
+            sequence:
+              - variables:
+                  motivo: "accion no permitida"
+        default:
+          # Las acciones que no son encender o apagar esperan a que el
+          # televisor este encendido y fallan si sigue apagado.
+          - if:
+              - condition: template
+                value_template: >-
+                  {{ accion_norm not in ['encender', 'apagar']
+                     and states(entidad_tv) in ['off', 'unknown', 'unavailable'] }}
+            then:
+              - wait_template: >-
+                  {{ states(entidad_tv) not in ['off', 'unknown', 'unavailable'] }}
+                timeout: "00:00:10"
+                continue_on_timeout: true
+          - choose:
+              - conditions:
+                  - condition: template
+                    value_template: >-
+                      {{ accion_norm not in ['encender', 'apagar']
+                         and states(entidad_tv) in ['off', 'unknown', 'unavailable'] }}
+                sequence:
+                  - variables:
+                      motivo: "el televisor no esta encendido"
+              - conditions:
+                  - condition: template
+                    value_template: "{{ accion_norm == 'encender' }}"
+                sequence:
+                  # Si ya esta encendida, no intenta nada.
+                  - if:
+                      - condition: template
+                        value_template: "{{ is_state(entidad_tv, 'on') }}"
+                    then:
+                      - variables:
+                          resultado: listo
+                          motivo: ""
+                    else:
+                      # Tras reiniciar HA webOS puede rechazar turn_on hasta
+                      # que cargan las automatizaciones: reintenta acotado sin
+                      # mirar supported_features. Tres intentos de 4 s y una
+                      # espera final de 8 s: peor caso de encender, unos 20 s.
+                      - repeat:
+                          sequence:
+                            - action: media_player.turn_on
+                              target:
+                                entity_id: "{{ entidad_tv }}"
+                              continue_on_error: true
+                            - wait_template: "{{ is_state(entidad_tv, 'on') }}"
+                              timeout: "00:00:04"
+                              continue_on_timeout: true
+                          until:
+                            - condition: template
+                              value_template: >-
+                                {{ is_state(entidad_tv, 'on') or repeat.index >= 3 }}
+                      # webOS marca on cuando su coordinador reconecta, cada 10 s.
+                      # Los 12 s del bucle pueden vencer antes de ese sondeo.
+                      - wait_template: "{{ is_state(entidad_tv, 'on') }}"
+                        timeout: "00:00:08"
+                        continue_on_timeout: true
+                      - if:
+                          - condition: template
+                            value_template: "{{ not is_state(entidad_tv, 'on') }}"
+                        then:
+                          - variables:
+                              motivo: "el televisor no se encendio"
+                        else:
+                          - variables:
+                              resultado: listo
+                              motivo: ""
+              - conditions:
+                  - condition: template
+                    value_template: "{{ accion_norm == 'apagar' }}"
+                sequence:
+                  - action: media_player.turn_off
+                    target:
+                      entity_id: "{{ entidad_tv }}"
+                  - wait_template: "{{ states(entidad_tv) == 'off' }}"
+                    timeout: "00:00:20"
+                    continue_on_timeout: true
+                  - if:
+                      - condition: template
+                        value_template: "{{ states(entidad_tv) != 'off' }}"
+                    then:
+                      - variables:
+                          motivo: "el televisor no se apago"
+                    else:
+                      - variables:
+                          resultado: listo
+                          motivo: ""
+              - conditions:
+                  - condition: template
+                    value_template: "{{ accion_norm == 'play' }}"
+                sequence:
+                  - action: media_player.media_play
+                    target:
+                      entity_id: "{{ entidad_tv }}"
+                  - variables:
+                      resultado: listo
+                      motivo: ""
+              - conditions:
+                  - condition: template
+                    value_template: "{{ accion_norm == 'pausa' }}"
+                sequence:
+                  - action: media_player.media_pause
+                    target:
+                      entity_id: "{{ entidad_tv }}"
+                  - variables:
+                      resultado: listo
+                      motivo: ""
+              - conditions:
+                  - condition: template
+                    value_template: "{{ accion_norm == 'detener' }}"
+                sequence:
+                  - action: media_player.media_stop
+                    target:
+                      entity_id: "{{ entidad_tv }}"
+                  - variables:
+                      resultado: listo
+                      motivo: ""
+              - conditions:
+                  - condition: template
+                    value_template: "{{ accion_norm in ['siguiente', 'canal_arriba'] }}"
+                sequence:
+                  - action: media_player.media_next_track
+                    target:
+                      entity_id: "{{ entidad_tv }}"
+                  - variables:
+                      resultado: listo
+                      motivo: ""
+              - conditions:
+                  - condition: template
+                    value_template: "{{ accion_norm in ['anterior', 'canal_abajo'] }}"
+                sequence:
+                  - action: media_player.media_previous_track
+                    target:
+                      entity_id: "{{ entidad_tv }}"
+                  - variables:
+                      resultado: listo
+                      motivo: ""
+              - conditions:
+                  - condition: template
+                    value_template: "{{ accion_norm == 'silenciar' }}"
+                sequence:
+                  - action: media_player.volume_mute
+                    target:
+                      entity_id: "{{ entidad_tv }}"
+                    data:
+                      is_volume_muted: true
+                  - variables:
+                      resultado: listo
+                      motivo: ""
+              - conditions:
+                  - condition: template
+                    value_template: "{{ accion_norm == 'activar_sonido' }}"
+                sequence:
+                  - action: media_player.volume_mute
+                    target:
+                      entity_id: "{{ entidad_tv }}"
+                    data:
+                      is_volume_muted: false
+                  - variables:
+                      resultado: listo
+                      motivo: ""
+      - variables:
+          salida:
+            resultado: "{{ resultado }}"
+            accion: "{{ accion_norm }}"
+            motivo: "{{ motivo }}"
+      - stop: "Reproductor del televisor procesado"
+        response_variable: salida
+
+  asistente_tele_pantalla:
+    alias: "Asistente: pantalla del televisor"
+    description: >-
+      Apaga o enciende solo la pantalla del televisor, sin apagar el equipo (util
+      para dejar sonido o musica). Usa apagar o encender. No uses esta herramienta
+      para apagar el televisor completo: para eso esta asistente_tele_reproductor.
+      Requiere que el televisor este encendido.
+    mode: queued
+    max: 10
+    trace:
+      stored_traces: 0
+    fields:
+      entidad:
+        name: Televisor
+        description: "Televisor que se quiere controlar: su entity_id de media_player o su nombre (por ejemplo «TV sala»)."
+        required: true
+        selector:
+          entity:
+            domain: media_player
+            integration: webostv
+      estado:
+        name: Estado
+        description: "apagar para apagar la pantalla, encender para encenderla."
+        required: true
+        selector:
+          select:
+            options:
+              - apagar
+              - encender
+    sequence:
+      # Tras reiniciar Home Assistant, states.media_player puede estar vacio un
+      # rato. Espera acotada a que aparezca antes de resolver el nombre.
+      - if:
+          - condition: template
+            value_template: >-
+              {{ entidad is defined and entidad is string
+                 and (entidad | trim) != ''
+                 and not (entidad | trim).startswith('media_player.') }}
+        then:
+          - wait_template: >-
+              {{ states.media_player
+                 | selectattr('state', 'ne', 'unknown')
+                 | selectattr('state', 'ne', 'unavailable')
+                 | list | count > 0 }}
+            timeout: "00:00:10"
+            continue_on_timeout: true
+      - variables:
+          # Resuelve nombre o entity_id a un media_player real una sola vez.
+          entidad_tv: >-
+            {%- set ns = namespace(r='', exact='', part=[], web=[]) -%}
+            {%- if entidad is defined and entidad is string -%}
+              {%- set e = entidad | trim -%}
+              {%- set v = e | lower -%}
+              {%- set ns.r = e -%}
+              {%- if v != '' -%}
+                {%- set mps = states.media_player | list -%}
+                {%- set ids = mps | map(attribute='entity_id') | list -%}
+                {%- if v in ids -%}
+                  {%- set ns.r = v -%}
+                {%- else -%}
+                  {%- for s in mps -%}
+                    {%- set n = (s.name | string | trim | lower) -%}
+                    {%- if n == v -%}{%- set ns.exact = s.entity_id -%}{%- endif -%}
+                    {%- if n != '' and (v in n or n in v) -%}
+                      {%- set ns.part = ns.part + [s.entity_id] -%}
+                    {%- endif -%}
+                  {%- endfor -%}
+                  {%- if ns.exact -%}
+                    {%- set ns.r = ns.exact -%}
+                  {%- elif ns.part | length == 1 -%}
+                    {%- set ns.r = ns.part[0] -%}
+                  {%- else -%}
+                    {%- for w in integration_entities('webostv') -%}
+                      {%- if w is string and w.startswith('media_player.') -%}
+                        {%- set ns.web = ns.web + [w] -%}
+                      {%- endif -%}
+                    {%- endfor -%}
+                    {%- if ns.web | length == 1 -%}{%- set ns.r = ns.web[0] -%}{%- endif -%}
+                  {%- endif -%}
+                {%- endif -%}
+              {%- endif -%}
+            {%- endif -%}
+            {{- ns.r -}}
+          estado_norm: >-
+            {{ (estado | trim | lower) if estado is defined and estado is string else '' }}
+          # Los valores de una llamada fallida no pueden colarse como respuesta:
+          # quedan vacios aqui y solo el response_variable real los reemplaza.
+          pantalla_previa: {}
+          pantalla_final: {}
+          resultado: fallo
+          motivo: ""
+      # Tras reiniciar HA, el webOS puede seguir unknown/unavailable: espera
+      # hasta 10 s a que tenga estado real antes de decidir disponibilidad.
+      - if:
+          - condition: template
+            value_template: >-
+              {{ entidad_tv is string
+                 and entidad_tv.startswith('media_player.') }}
+        then:
+          - wait_template: >-
+              {{ states(entidad_tv) not in ['unknown', 'unavailable'] }}
+            timeout: "00:00:10"
+            continue_on_timeout: true
+      - choose:
+          - conditions:
+              - condition: template
+                value_template: >-
+                  {{ entidad_tv is not string
+                     or not entidad_tv.startswith('media_player.')
+                     or states(entidad_tv) in ['unknown', 'unavailable'] }}
+            sequence:
+              - variables:
+                  motivo: "televisor no disponible"
+          - conditions:
+              - condition: template
+                value_template: "{{ entidad_tv not in integration_entities('webostv') }}"
+            sequence:
+              - variables:
+                  motivo: "la entidad no es un televisor webOS"
+          - conditions:
+              - condition: template
+                value_template: "{{ estado_norm not in ['apagar', 'encender'] }}"
+            sequence:
+              - variables:
+                  motivo: "estado no permitido"
+          - conditions:
+              - condition: template
+                value_template: >-
+                  {{ states(entidad_tv) in ['off', 'unknown', 'unavailable'] }}
+            sequence:
+              - variables:
+                  motivo: "el televisor no esta encendido"
+        default:
+          # webOS rechaza poner la pantalla en el estado en que ya esta. Se lee
+          # el estado de energia antes y despues, y el comando va con
+          # continue_on_error para no abortar el script.
+          - action: webostv.command
+            target:
+              entity_id: "{{ entidad_tv }}"
+            data:
+              command: "com.webos.service.tvpower/power/getPowerState"
+            response_variable: pantalla_previa
+            continue_on_error: true
+          - variables:
+              # webostv.command responde con el estado agrupado por entidad:
+              # {"media_player.x": {"state": "Active", ...}}. Se lee esa entrada
+              # y, si no se puede leer, queda un valor explicito 'desconocido'.
+              estado_pantalla: >-
+                {% set entrada = pantalla_previa.get(entidad_tv)
+                     if pantalla_previa is mapping else none %}
+                {% if entrada is mapping and entrada.get('state') is string %}
+                  {{ entrada.get('state') }}
+                {% else %}desconocido{% endif %}
+          - choose:
+              - conditions:
+                  - condition: template
+                    value_template: >-
+                      {{ estado_norm == 'apagar' and estado_pantalla == 'Screen Off' }}
+                sequence:
+                  - variables:
+                      resultado: listo
+                      motivo: "la pantalla ya estaba apagada"
+              - conditions:
+                  - condition: template
+                    value_template: >-
+                      {{ estado_norm == 'encender' and estado_pantalla not in ['desconocido', 'Screen Off'] }}
+                sequence:
+                  - variables:
+                      resultado: listo
+                      motivo: "la pantalla ya estaba encendida"
+              - conditions:
+                  - condition: template
+                    value_template: "{{ true }}"
+                sequence:
+                  - action: webostv.command
+                    target:
+                      entity_id: "{{ entidad_tv }}"
+                    data:
+                      command: >-
+                        {{ 'com.webos.service.tvpower/power/turnOnScreen'
+                           if estado_norm == 'encender'
+                           else 'com.webos.service.tvpower/power/turnOffScreen' }}
+                    continue_on_error: true
+                  - action: webostv.command
+                    target:
+                      entity_id: "{{ entidad_tv }}"
+                    data:
+                      command: "com.webos.service.tvpower/power/getPowerState"
+                    response_variable: pantalla_final
+                    continue_on_error: true
+                  - variables:
+                      estado_pantalla_final: >-
+                        {% set entrada = pantalla_final.get(entidad_tv)
+                             if pantalla_final is mapping else none %}
+                        {% if entrada is mapping and entrada.get('state') is string %}
+                          {{ entrada.get('state') }}
+                        {% else %}desconocido{% endif %}
+                  - if:
+                      - condition: template
+                        value_template: >-
+                          {% if estado_pantalla_final == 'desconocido' %}
+                            {{ false }}
+                          {% elif estado_norm == 'apagar' %}
+                            {{ estado_pantalla_final == 'Screen Off' }}
+                          {% else %}
+                            {{ estado_pantalla_final != 'Screen Off' }}
+                          {% endif %}
+                    then:
+                      - variables:
+                          resultado: listo
+                          motivo: ""
+                    else:
+                      - variables:
+                          motivo: "no pude confirmar el cambio de pantalla"
+      - variables:
+          salida: >-
+            {{ {'resultado': resultado, 'estado': estado_norm, 'motivo': motivo} }}
+      - stop: "Pantalla del televisor procesada"
+        response_variable: salida

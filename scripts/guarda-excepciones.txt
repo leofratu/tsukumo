@@ -1,0 +1,42 @@
+# Excepciones de scripts/guarda.sh, una por línea: tipo | ruta | valor | motivo
+#
+# tipo: ip-privada, mac, tailnet, ruta-usuario, correo, serie-adb, clave-privada,
+#       token-telegram, gitleaks, privado o * (todos).
+# ruta: patrón de shell; `*` también cruza carpetas.
+# valor: expresión regular que debe cubrir todo lo hallado, o `*`. En gitleaks es
+#        `regla:huella`, tal como lo imprime la guarda. En `privado` es `*` o la huella de la línea, tal como
+#        la imprime la guarda: el término no va al repo. En un nombre de archivo solo sirve `*`.
+
+# Marcadores de ejemplo, en cualquier archivo.
+correo | * | .*@([A-Za-z0-9-]+\.)*(example\.(com|org|net)|[A-Za-z0-9-]+\.(example|invalid)) | dominio reservado para ejemplos
+ruta-usuario | * | /Users/tu-usuario | marcador que el lector reemplaza
+tailnet | * | example\.ts\.net | tailnet de ejemplo
+mac | * | (00:00:00:00:00:00|ff:ff:ff:ff:ff:ff) | direcciones especiales, no son de un equipo
+
+# Código que se parece a un dato.
+correo | *.kt | this@[A-Z][A-Za-z]*\.[A-Za-z]+ | etiqueta `this` de Kotlin
+correo | skill/tests/test_verifier.py | user@s3\.amazonaws\.com | URL falsa con usuario, para probar que se rechaza
+
+# Datos ficticios de las pruebas y la documentación.
+ip-privada | android/app/src/test/java/app/tsukumo/live/core/*Test.kt | 10\.(1\.2\.3|0\.0\.8) | IP ficticias de las pruebas de registro
+ip-privada | android/app/src/test/java/app/tsukumo/live/webrtc/*Test.kt | 10\.0\.0\.[1-8]|10\.1\.2\.3|10\.255\.255\.255|172\.16\.(0\.1|5\.5)|172\.31\.255\.255|192\.168\.(0\.1|01\.1|255\.255)|192\.168\.1\.(1|9|10|2[0-7]|3[0-2]|40|5[01]|6[01]|70|80) | IP ficticias de las pruebas de SDP y URL
+ip-privada | android/app/src/androidTest/java/app/tsukumo/live/webrtc/StubSignalingClientDeviceTest.kt | 10\.1\.2\.3 | respuesta SDP ficticia
+ip-privada | android/core-stub/server.mjs | 192\.168\.1\.20 | ejemplo de uso
+ip-privada | core/tests/prueba_callar.py | 192\.168\.1\.10 | ejemplo de uso
+ip-privada | core/tests/test_review.py | 192\.168\.1\.5 | configuración ficticia
+ip-privada | host/puente/launchd/com.tsukumo.tunel.plist | 192\.168\.1\.50 | ejemplo de uso
+mac | core/tests/test_firewall.py | (01:00:5e|02[:-]00[:-]5[eE])[:-]10[:-]20[:-]30|02:00:00:00:00:[3]0 | MAC ficticias del cortafuegos
+mac | core/README.md | 02:00:00:00:00:[2]0 | MAC ficticia del ejemplo de --dry-run del cortafuegos
+clave-privada | host/puente/tests/fixtures/key.pem | * | clave de prueba de un certificado autofirmado
+gitleaks | host/puente/tests/fixtures/key.pem | private-key:aaa2992a9593 | clave de prueba de un certificado autofirmado
+gitleaks | android/app/src/test/java/app/tsukumo/live/core/CoreSessionRenewTest.kt | generic-api-key:a89ac001917c | cadena falsa de prueba
+gitleaks | core/tests/test_review.py | generic-api-key:703b549df5a8 | cadena falsa de prueba
+gitleaks | skill/tests/test_fallback_8s.py | generic-api-key:4b33b6ba2669 | cadena falsa de prueba
+gitleaks | skill/tests/test_server.py | generic-api-key:9cfc52304112 | cadena falsa de prueba
+gitleaks | skill/tests/test_verifier.py | generic-api-key:60c7f6bf7113 | cadena falsa de prueba
+
+# Autores de bibliotecas ajenas, dentro de sus textos de licencia.
+correo | android/app/src/main/assets/third_party/*/NOTICE | (Wilco\.Dijkstra@ntlworld\.com|jloup@gzip\.org|kma@google\.com|madler@alumni\.caltech\.edu|olesen@me\.QueensU\.CA|ooura@kurims\.kyoto-u\.ac\.jp|pommier@modartt\.com|provos@citi\.umich\.edu|steveu@coppice\.org) | licencia copiada tal cual
+
+# Lista privada: se acota por la huella de la línea.
+privado | skill/interaction-model.es-US.json | 7a14fc4a7c92 | frase de ejemplo sobre una figura pública, no un dato del dueño

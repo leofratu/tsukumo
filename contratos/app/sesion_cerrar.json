@@ -1,0 +1,16 @@
+{
+  "metodo": "POST",
+  "ruta": "/v1/live/session/{sesion}/close",
+  "parametros": {"sesion": "sesion-de-ejemplo"},
+  "casos": [
+    {
+      "nombre": "cierra",
+      "estado": 202
+    },
+    {
+      "nombre": "sin_registro",
+      "estado": 401,
+      "texto": "unauthorized\n"
+    }
+  ]
+}

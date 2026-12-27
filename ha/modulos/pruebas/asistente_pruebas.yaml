@@ -1,0 +1,30 @@
+# Entidades ficticias de F2 para las pruebas de la PoC.
+# Produccion NO instala este paquete: copia solo los paquetes que se listan en
+# ha/README.md. Se separa de asistente.yaml para que la instancia real no tenga
+# entidades de prueba y para que asistente.yaml coincida con produccion.
+
+input_boolean:
+  # Entidades ficticias de nivel 1 para pruebas de F2 (exponer manualmente a Assist en la UI)
+  prueba_luz_living:
+    name: Prueba luz living
+    initial: false
+    icon: mdi:lightbulb
+
+  prueba_luz_cocina:
+    name: Prueba luz cocina
+    initial: false
+    icon: mdi:lightbulb
+
+  prueba_luz_dormitorio:
+    name: Prueba luz dormitorio
+    initial: false
+    icon: mdi:lightbulb
+
+  # Entidad ficticia de nivel 2 para pruebas de F2:
+  # NO exponer a Assist. La exposicion de entidades a Assist se configura en la UI
+  # (Ajustes -> Asistentes de voz -> Exponer) y es global para todos los agentes
+  # (incluido Asistente Control y el agente integrado de HA).
+  prueba_computador:
+    name: Prueba computador
+    initial: false
+    icon: mdi:desktop-tower

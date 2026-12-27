@@ -1,0 +1,53 @@
+name: Feature request
+description: Suggest a capability, device type, provider or documentation improvement
+title: "feature: "
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Do not include personal data, keys, tokens, real addresses or live configuration. For security
+        issues use [GitHub private vulnerability reporting](https://github.com/pablojacobi/tsukumo/security/advisories/new).
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem or use case
+      description: What are you trying to do that Tsukumo does not do today?
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: What you have in mind
+      description: A phrase, a device type, a provider, a doc change; rough is fine.
+    validations:
+      required: true
+  - type: dropdown
+    id: part
+    attributes:
+      label: Area
+      options:
+        - Core
+        - Android app
+        - Bridge (host/puente)
+        - Home Assistant packages or devices
+        - Alexa skill
+        - Wake-word training
+        - Docs or scripts
+        - Not sure
+    validations:
+      required: true
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives considered
+      description: Any workaround or other approach you thought of.
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Before submitting
+      options:
+        - label: I removed personal data, keys and tokens from this request.
+          required: true
+        - label: This is not a security vulnerability (those go through private reporting).
+          required: true

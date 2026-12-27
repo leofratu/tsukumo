@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="subtitle">Detección local de «Hey Jarvis» en el dispositivo</string>
+    <string name="notification_text">Detector de «Hey Jarvis» en marcha</string>
+    <string name="notification_channel_name">Escucha de «Hey Jarvis»</string>
+    <string name="dev_webrtc_toggle">Disparar oferta WebRTC al detectar «Hey Jarvis»</string>
+    <string name="howto">1. Concede el permiso de micrófono.\n2. Pulsa el botón para elegirlo como asistente predeterminado y confírmalo en la pantalla del sistema.\n3. Pulsa «Permitir funcionamiento sin optimización de batería» y acéptalo.\n4. Pulsa «Empezar a escuchar».\n5. Bloquea la pantalla y di «Hey Jarvis» diez veces.\n6. El gesto de asistente abre una pantalla local, sin red.\n7. Tras reiniciar o actualizar la app, si la escucha quedó pedida vuelve sola. Si Android la niega antes de desbloquear, desbloquea una vez o toca la notificación.</string>
+</resources>

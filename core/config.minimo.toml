@@ -1,0 +1,25 @@
+# Lo justo para conversar, sin casa. Cópialo fuera del repositorio y no pongas
+# claves aquí. El resto de las opciones está en config.example.toml.
+
+[server]
+# 127.0.0.1 solo atiende a este equipo: para una tablet, pon su dirección LAN.
+host = "127.0.0.1"
+port = 8443
+data_dir = "~/.local/share/nucleo"
+heartbeat_ms = 15000
+
+[gemini]
+# Archivo de una línea con la clave, con permisos 0600 o 0400.
+key_file = "/run/secrets/gemini_key"
+base_url = "https://generativelanguage.googleapis.com"
+model = "gemini-live-1"
+voice = "Fola"
+language = "es-MX"
+max_seconds = 120
+
+[budget]
+day_limit_usd = "2"
+total_limit_usd = "20"
+# Zona de tu casa: cambia UTC por la tuya (Región/Ciudad).
+# Corta el día del presupuesto y fija la hora de los recordatorios.
+timezone = "UTC"

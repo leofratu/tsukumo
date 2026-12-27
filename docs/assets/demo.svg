@@ -1,0 +1,60 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="940" viewBox="0 0 1280 940" role="img" aria-labelledby="title desc">
+  <title id="title">Tsukumo demo</title>
+  <desc id="desc">Terminal transcript of the real Alexa skill request path, offline, with a scripted conversation agent and simulated devices.</desc>
+  <style>
+    text { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace; }
+    .body { fill: #e6edf3; font-size: 15px; }
+    .title { fill: #FFC659; font-size: 23px; font-weight: 700; }
+    .meta { fill: #9aa4b2; font-size: 14px; }
+    .utt { fill: #FFC659; font-weight: 700; }
+    .ctx { fill: #E9A030; }
+    .act { fill: #f08a72; }
+    .foot { fill: #9aa4b2; font-size: 14px; font-style: italic; }
+  </style>
+  <rect x="0" y="0" width="1280" height="940" rx="14" fill="#0d1117"/>
+  <rect x="1" y="1" width="1278" height="938" rx="13" fill="none" stroke="#30363d" stroke-width="2"/>
+  <circle cx="34" cy="30" r="7" fill="#E2543A"/>
+  <circle cx="58" cy="30" r="7" fill="#FFC659"/>
+  <circle cx="82" cy="30" r="7" fill="#E9A030"/>
+
+  <text x="40" y="66" class="title">Tsukumo demo</text>
+  <text x="40" y="90" class="meta">scripted conversation agent (replaces the model); signature verification on</text>
+  <text x="40" y="109" class="meta">devices: two stub booleans and a television stub</text>
+
+  <text xml:space="preserve" x="40" y="148" class="body"><tspan class="utt">utterance:</tspan> “hola” — "Hi"</text>
+  <text x="40" y="169" class="body"><tspan class="ctx">context:</tspan> echo=unknown control_switch=off</text>
+  <text x="40" y="190" class="body"><tspan class="ctx">agent:</tspan> Chat</text>
+  <text x="40" y="211" class="body"><tspan class="ctx">action:</tspan> (none)</text>
+  <text x="40" y="232" class="body"><tspan class="ctx">reply:</tspan> “Hola. Puedo conversar. El control de dispositivos está apagado.” — "Hi. I can chat. Device control is off."</text>
+  <text x="40" y="253" class="body"><tspan class="ctx">state:</tspan> input_boolean.demo_luz_sala=off input_boolean.demo_luz_cocina=off tv=off volume=20 source=HDMI 1</text>
+
+  <text x="40" y="294" class="body"><tspan class="utt">utterance:</tspan> “enciende la luz de la sala” — "Turn on the living-room light"</text>
+  <text x="40" y="315" class="body"><tspan class="ctx">context:</tspan> echo=listed control_switch=on</text>
+  <text x="40" y="336" class="body"><tspan class="ctx">agent:</tspan> Control</text>
+  <text x="40" y="357" class="body"><tspan class="ctx">action:</tspan> input_boolean.turn_on input_boolean.demo_luz_sala</text>
+  <text x="40" y="378" class="body"><tspan class="ctx">reply:</tspan> “Listo, encendí la luz de la sala.” — "Done, I turned on the living-room light."</text>
+  <text x="40" y="399" class="body"><tspan class="ctx">state:</tspan> input_boolean.demo_luz_sala=on input_boolean.demo_luz_cocina=off tv=off volume=20 source=HDMI 1</text>
+
+  <text x="40" y="440" class="body"><tspan class="utt">utterance:</tspan> “sube el volumen del televisor a 30” — "Set the TV volume to 30"</text>
+  <text x="40" y="461" class="body"><tspan class="ctx">context:</tspan> echo=listed control_switch=on</text>
+  <text x="40" y="482" class="body"><tspan class="ctx">agent:</tspan> Control</text>
+  <text x="40" y="503" class="body"><tspan class="ctx">action:</tspan> media_player.turn_on media_player.stub_tv; media_player.volume_set media_player.stub_tv 30</text>
+  <text x="40" y="524" class="body"><tspan class="ctx">reply:</tspan> “Listo, volumen 30.” — "Done, volume 30."</text>
+  <text x="40" y="545" class="body"><tspan class="ctx">state:</tspan> input_boolean.demo_luz_sala=on input_boolean.demo_luz_cocina=off tv=on volume=30 source=HDMI 1</text>
+
+  <text x="40" y="586" class="body"><tspan class="utt">utterance:</tspan> “abre youtube en el televisor” — "Open YouTube on the TV"</text>
+  <text x="40" y="607" class="body"><tspan class="ctx">context:</tspan> echo=listed control_switch=on</text>
+  <text x="40" y="628" class="body"><tspan class="ctx">agent:</tspan> Control</text>
+  <text x="40" y="649" class="body"><tspan class="ctx">action:</tspan> media_player.select_source media_player.stub_tv YouTube</text>
+  <text x="40" y="670" class="body"><tspan class="ctx">reply:</tspan> “Listo, YouTube.” — "Done, YouTube."</text>
+  <text x="40" y="691" class="body"><tspan class="ctx">state:</tspan> input_boolean.demo_luz_sala=on input_boolean.demo_luz_cocina=off tv=on volume=30 source=YouTube</text>
+
+  <text x="40" y="732" class="body"><tspan class="utt">utterance:</tspan> “cómo estás” — "How are you?"</text>
+  <text x="40" y="753" class="body"><tspan class="ctx">context:</tspan> echo=listed control_switch=off</text>
+  <text x="40" y="774" class="body"><tspan class="ctx">agent:</tspan> Chat</text>
+  <text x="40" y="795" class="body"><tspan class="ctx">action:</tspan> (none)</text>
+  <text x="40" y="816" class="body"><tspan class="ctx">reply:</tspan> “Bien. El control está apagado, así que no toco dispositivos.” — "Fine. Control is off, so I don't touch devices."</text>
+  <text x="40" y="837" class="body"><tspan class="ctx">state:</tspan> input_boolean.demo_luz_sala=on input_boolean.demo_luz_cocina=off tv=on volume=30 source=YouTube</text>
+
+  <text x="40" y="892" class="foot">Scripted conversation agent and simulated devices; real Alexa skill request path, offline. Run ./demo/run.sh.</text>
+</svg>

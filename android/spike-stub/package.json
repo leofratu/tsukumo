@@ -1,0 +1,14 @@
+{
+  "name": "tsukumo-pcm-spike-stub",
+  "version": "0.0.1",
+  "private": true,
+  "type": "module",
+  "description": "Stub local WebRTC en Mac para medir inyeccion PCM y traspaso del spike 1.5 de Tsukumo",
+  "scripts": {
+    "start": "node server.mjs",
+    "selftest": "node selftest.mjs"
+  },
+  "dependencies": {
+    "werift": "0.29.4"
+  }
+}

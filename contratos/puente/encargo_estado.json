@@ -1,0 +1,38 @@
+{
+  "metodo": "GET",
+  "ruta": "/v1/puente/encargos/{encargo}",
+  "parametros": {"encargo": "0a1b2c3d"},
+  "casos": [
+    {
+      "nombre": "en_curso",
+      "estado": 200,
+      "respuesta": {"id": "0a1b2c3d", "estado": "tomado", "intento": 1, "estado_desde": 1700000030.5}
+    },
+    {
+      "nombre": "terminado",
+      "estado": 200,
+      "respuesta": {"id": "0a1b2c3d", "estado": "listo", "intento": 1, "estado_desde": 1700000060.5}
+    },
+    {
+      "nombre": "sin_registro",
+      "estado": 401,
+      "texto": "unauthorized\n"
+    },
+    {
+      "nombre": "no_existe",
+      "parametros": {"encargo": "ffffffff"},
+      "estado": 404,
+      "respuesta": {"error": "encargo_not_found"}
+    },
+    {
+      "nombre": "apagado",
+      "estado": 404,
+      "texto": "404: Not Found"
+    },
+    {
+      "nombre": "archivo_ilegible",
+      "estado": 503,
+      "respuesta": {"error": "encargos_ilegibles"}
+    }
+  ]
+}

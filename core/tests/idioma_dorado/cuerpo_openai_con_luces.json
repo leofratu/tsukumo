@@ -1,0 +1,45 @@
+{
+  "session": {
+    "model": "gpt-live-1.2",
+    "instructions": {
+      "§texto": [
+        "Eres Tsukumo, el asistente de la casa. ",
+        "Hablas español de México, en frases cortas. ",
+        "Si piden una luz, usa la herramienta y espera el resultado para decirlo con tus palabras. ",
+        "No digas que una luz cambió si no te lo confirmaron. ",
+        "Una automatización se activa o desactiva; ",
+        "no se ejecuta a mano. ",
+        "Mientras una luz está pendiente puedes atender otra pregunta y avisar del resultado al tenerlo."
+      ]
+    },
+    "store": false,
+    "audio": {
+      "output": {
+        "voice": "luciernaga"
+      }
+    },
+    "delegation": {
+      "type": "client"
+    },
+    "client": {
+      "data_channel": {
+        "allowed_client_events": [],
+        "allowed_server_events": [
+          {
+            "type": "session.started"
+          },
+          {
+            "type": "session.closed"
+          },
+          {
+            "type": "session.output_transcript.delta"
+          }
+        ]
+      }
+    }
+  },
+  "transport": {
+    "type": "webrtc",
+    "sdp": "v=0"
+  }
+}

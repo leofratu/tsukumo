@@ -1,0 +1,13 @@
+{
+  "herramienta desconocida": "error | No tengo esa herramienta.",
+  "luz no permitida": "error | Esa luz no está permitida.",
+  "luz con argumentos de más": "error | No tengo esa herramienta.",
+  "dispositivo argumentos de más": "error | No entendí ese pedido.",
+  "dispositivo tipos malos": "error | No entendí ese pedido.",
+  "dispositivo fuera de lista": "error | Ese dispositivo no está en la lista.",
+  "sin luz": "error | No tengo esa herramienta.",
+  "sin recordar": "bien | Lo anoto.",
+  "sin olvidar": "bien | Listo, borré: algo",
+  "sin encargar": "error | No tengo esa herramienta.",
+  "sin crear_recordatorio": "error | No tengo esa herramienta."
+}

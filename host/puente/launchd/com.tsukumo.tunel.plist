@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!--
+  Plantilla del túnel ssh hacia Core. Ajusta el usuario, el host, el puerto local
+  y el puerto de Core, y cópiala a ~/Library/LaunchAgents/.
+
+  Core escucha en una sola IP de la red local, no en loopback, así que el túnel
+  va de 127.0.0.1:<puerto-local> del Mac a IP_LAN_DE_CORE:8443. Reemplaza
+  IP_LAN_DE_CORE por la IP de la máquina de Core (por ejemplo 192.168.1.50) y
+  usuario@core.example por el usuario y el host ssh de esa máquina. La config
+  del puente usa https://127.0.0.1:<puerto-local> y valida solo el pin.
+
+  KeepAlive lo levanta de nuevo si el túnel se cae. Si Core no responde por un
+  momento, el puente reintenta con espera en vez de dar el encargo por fallido.
+-->
+<plist version="1.0">
+<dict>
+    <key>Label</key>
+    <string>com.tsukumo.tunel</string>
+    <key>ProgramArguments</key>
+    <array>
+        <string>/usr/bin/ssh</string>
+        <string>-N</string>
+        <string>-o</string>
+        <string>BatchMode=yes</string>
+        <string>-o</string>
+        <string>ExitOnForwardFailure=yes</string>
+        <string>-o</string>
+        <string>ServerAliveInterval=30</string>
+        <string>-o</string>
+        <string>ServerAliveCountMax=3</string>
+        <string>-L</string>
+        <string>8443:IP_LAN_DE_CORE:8443</string>
+        <string>usuario@core.example</string>
+    </array>
+    <key>RunAtLoad</key>
+    <true/>
+    <key>KeepAlive</key>
+    <true/>
+    <key>ThrottleInterval</key>
+    <integer>15</integer>
+    <key>StandardOutPath</key>
+    <string>/Users/tu-usuario/Library/Logs/tsukumo-tunel.log</string>
+    <key>StandardErrorPath</key>
+    <string>/Users/tu-usuario/Library/Logs/tsukumo-tunel.log</string>
+</dict>
+</plist>

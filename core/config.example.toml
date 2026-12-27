@@ -1,0 +1,195 @@
+# Copia este archivo fuera del repositorio. No pongas claves aquí.
+# En una instalación real, host es una sola dirección LAN (Core rechaza 0.0.0.0 y ::).
+# El puerto 8443 no es el de Home Assistant.
+
+[server]
+host = "192.0.2.10"
+port = 8443
+data_dir = "/var/lib/nucleo"
+heartbeat_ms = 15000
+
+[live]
+provider = "gemini"
+# Idioma de la voz. Ausente es "es", que por ahora es el único; con Gemini,
+# gemini.language tiene que ser ese idioma, solo o con región (es, es-MX).
+idioma = "es"
+# Opcionales: cómo se llama el asistente, con qué palabra lo activan, en qué
+# variante habla y en cuál se le habla. La activación es solo la palabra, sin
+# «Oye» (ausente: Jarvis), y debe coincidir con la palabra del modelo con que
+# se compiló la app; no cambia con el nombre.
+# Las variantes son ejemplos: pon las de tu país.
+# nombre = "Tsukumo"
+# activacion = "Jarvis"
+# habla = "de México"
+# escucha = "de Chile"
+
+# language es-MX sigue sin verificar como código de idioma. Fola es un preset documentado.
+# Medido 2026-12-21: con low, medium o high nunca llega function_call; usa minimal.
+# google_search agrega {"type":"google_search"} a tools.
+# max_seconds es el primer tramo: la app lo renueva con POST .../renew.
+[gemini]
+key_file = "/run/secrets/gemini_key"
+base_url = "https://generativelanguage.googleapis.com"
+model = "gemini-live-1"
+voice = "Fola"
+language = "es-MX"
+# place es opcional (hasta 80 caracteres, sin saltos de línea): si está, el
+# prompt dice dónde está la casa y el modelo usa ese lugar para el clima y la
+# hora local sin preguntar la ciudad. Vacío o ausente: no se menciona.
+# place = "Ciudad, País"
+max_seconds = 120
+thinking_level = "minimal"
+google_search = true
+
+# Experimental: solo luces, y solo con idioma "es".
+[openai]
+key_file = "/run/secrets/openai_key"
+base_url = "https://api.openai.com"
+voice = "luciernaga"
+max_seconds = 120
+attach_backoff_ms = [100, 300, 900]
+
+# Opcional. Sin esta tabla Core arranca sin herramientas de casa y sin avisos por
+# Home Assistant; los recordatorios suenan igual en la tablet y la memoria se
+# guarda en data_dir.
+# [luces] y [dispositivos.*] la necesitan.
+# Actívala si tienes Home Assistant y quieres manejar la casa por voz.
+#[home_assistant]
+#url = "http://127.0.0.1:8123"
+#token_file = "/run/secrets/ha_token"
+#control_flag_entity = "input_boolean.asistente_control"
+#timeout_seconds = 5
+#confirm_seconds = 3
+
+# Opcional: sin esta tabla (o vacía) Core arranca y no ofrece la herramienta
+# `luz`. Pieza = entity_id. Solo light y switch. Este id es ficticio.
+# Actívala, junto con [home_assistant], para encender y apagar luces por pieza.
+#[luces]
+#living = "switch.ejemplo_living"
+
+# Dispositivos de la casa. El modelo solo puede nombrar estas claves; Core las
+# traduce a la entidad. Sin esta tabla, la herramienta `dispositivo` no existe.
+# tipo: interruptor, clima, riego, opcion, boton, sensor, parlante, automatizacion o tele.
+# El dominio de `entidad` tiene que corresponder al tipo. confirmar es opcional
+# y lista acciones que piden una segunda orden (con confirmado=true) antes de
+# ejecutarse. En una automatizacion, solo_estado = true la deja de solo consulta:
+# activar y desactivar se rechazan.
+# Activa una tabla, junto con [home_assistant], por cada aparato que quieras
+# manejar o consultar, con la entidad real.
+#[dispositivos.sala]
+#tipo = "interruptor"
+#entidad = "switch.ejemplo_sala"
+#descripcion = "Luz principal de la sala"
+
+#[dispositivos.clima]
+#tipo = "clima"
+#entidad = "climate.ejemplo_sala"
+
+# Aire por infrarrojo (solo envío). Home Assistant muestra lo último que se le
+# mandó, no lo que hizo el aparato, así que Core nunca da el resultado por hecho.
+# solo_envio = true solo vale para tipo = "clima" y no se combina con solo_estado.
+# Encender y apagar siempre se envían; los textos dicen "le mandé la orden".
+# La integración tcl_infrared, en ha/custom_components/, crea entidades así.
+# Con el aparato asumido apagado, temperatura pide frío o calor (sin modo no se
+# puede armar la orden). Un valor como "frío 16" manda modo y temperatura en
+# una sola orden climate.set_temperature(hvac_mode, temperature).
+#[dispositivos.living]
+#tipo = "clima"
+#entidad = "climate.ejemplo_wifi"
+#descripcion = "Aire con conexión Wi-Fi"
+
+#[dispositivos.oficina]
+#tipo = "clima"
+#entidad = "climate.ejemplo_infrarrojo"
+#solo_envio = true
+#descripcion = "Aire por infrarrojo, frío y calor, 16 a 30 grados"
+
+#[dispositivos.riego]
+#tipo = "riego"
+#entidad = "valve.ejemplo_patio"
+#confirmar = ["abrir"]
+
+# Sin probar con un aparato real. Solo device_class awning, blind, curtain, shade,
+# shutter o ninguna; el resto (puertas, portones, ventanas, desconocidas) se rechaza.
+# Los grupos (un cover con miembros) también: configura cada cortina por separado.
+# Ojo: sin device_class Core no sabe qué es; un portón sin clase quedaría manejable por voz.
+#[dispositivos.cortina]
+#tipo = "cortina"
+#entidad = "cover.ejemplo_cortina"
+
+#[dispositivos.perfil]
+#tipo = "opcion"
+#entidad = "select.ejemplo_perfil"
+
+#[dispositivos.timbre]
+#tipo = "boton"
+#entidad = "button.ejemplo_timbre"
+
+#[dispositivos.temperatura]
+#tipo = "sensor"
+#entidad = "sensor.ejemplo_temperatura"
+
+#[dispositivos.parlante]
+#tipo = "parlante"
+#entidad = "media_player.ejemplo_parlante"
+
+#[dispositivos.tele]
+#tipo = "tele"
+#entidad = "media_player.ejemplo_tele"
+#confirmar = ["apagar"]
+# Segundos tras abrir YouTube para pulsar ENTER en el selector de perfil (elige
+# el resaltado). Sin esta clave, o con 0, no se pulsa nada. De 0 a 20.
+#espera_perfil = 5
+# Opcional. Parlante Bluetooth (media_player) que recibe el sonido de la tele.
+# Con esta clave la tele ofrece la acción `sonido` (vuelve el sonido a la tele y
+# desconecta este parlante); sin ella, la acción no existe para el modelo.
+#altavoz = "media_player.ejemplo_parlante"
+# Opcional. Parlantes con nombre para la acción `sonido`: con valor, conecta la
+# tele a ese parlante sin abrir YouTube ("sonido" con valor "living"); sin valor,
+# devuelve el sonido a la tele. La fuente es el nombre Bluetooth que publica el
+# Echo, como "TV Sala[Audio]". Los nombres se usan tal cual en el valor.
+#[dispositivos.tele.altavoces.living]
+#entidad = "media_player.echo_living"
+#fuente = "TV Sala[Audio]"
+#[dispositivos.tele.altavoces.terraza]
+#entidad = "media_player.echo_terraza"
+#fuente = "TV Sala[Audio]"
+
+# Memoria (recordar y olvidar). Sin esta tabla vive en Home Assistant si hay
+# [home_assistant] y, si no, en data_dir/memoria.json. donde = "local" la guarda
+# en data_dir aunque haya Home Assistant. Cambiarlo no migra las notas.
+# [memoria]
+# donde = "local"
+
+# Encargos dictados por voz. Apagado no existen ni las herramientas ni las rutas
+# del puente. El token del puente se enrola aparte con rol: --enroll puente --role puente.
+[encargos]
+enabled = false
+por_dia = 10
+activos = 3
+texto_min = 3
+texto_max = 2000
+# Aviso al teléfono cuando un encargo pregunta, termina o falla. Sale por el
+# mismo script de Home Assistant que los avisos de recordatorios; sin
+# [home_assistant] no hay aviso.
+avisos = true
+
+# Recordatorios, alarmas y temporizadores por voz. Encendido por defecto: crea
+# las tres herramientas, la tarea de vencimientos y las rutas de la tablet.
+# enabled = false las apaga todas. max_activos limita cuántos puede haber a la
+# vez y texto_max el largo del texto que se guarda.
+[recordatorios]
+enabled = true
+max_activos = 50
+texto_max = 200
+
+[budget]
+day_limit_usd = "2"
+total_limit_usd = "20"
+# Zona de tu casa: corta el día del presupuesto y fija la hora de los
+# recordatorios. El valor es un ejemplo: pon la tuya.
+timezone = "America/Santiago"
+
+[sideband]
+settle_ms = 400
+max_wait_ms = 1500

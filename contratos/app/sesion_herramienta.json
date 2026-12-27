@@ -1,0 +1,52 @@
+{
+  "metodo": "POST",
+  "ruta": "/v1/live/session/{sesion}/tool",
+  "parametros": {"sesion": "sesion-de-ejemplo"},
+  "peticion": {"call_id": "llamada-1", "name": "consultar_recordatorios", "arguments": {}},
+  "casos": [
+    {
+      "nombre": "responde",
+      "estado": 200,
+      "respuesta": {"result": "No hay recordatorios activos.", "is_error": false}
+    },
+    {
+      "nombre": "confirma_con_voz",
+      "peticion": {"call_id": "llamada-2", "name": "dispositivo", "arguments": {"nombre": "bomba", "accion": "encender", "confirmado": true}, "hubo_voz": true},
+      "estado": 200,
+      "respuesta": {"result": "Listo, encendí bomba.", "is_error": false}
+    },
+    {
+      "nombre": "repregunta_sin_voz",
+      "peticion": {"call_id": "llamada-3", "name": "dispositivo", "arguments": {"nombre": "bomba", "accion": "encender", "confirmado": true}, "hubo_voz": false},
+      "estado": 200,
+      "respuesta": {"result": "En bomba falta confirmar: encender. ¿Lo hago?", "is_error": false}
+    },
+    {
+      "nombre": "confirma_app_anterior",
+      "peticion": {"call_id": "llamada-4", "name": "dispositivo", "arguments": {"nombre": "bomba", "accion": "encender", "confirmado": true}},
+      "estado": 200,
+      "respuesta": {"result": "Listo, encendí bomba.", "is_error": false}
+    },
+    {
+      "nombre": "sin_registro",
+      "estado": 401,
+      "texto": "unauthorized\n"
+    },
+    {
+      "nombre": "sesion_desconocida",
+      "parametros": {"sesion": "sesion-ajena"},
+      "estado": 404,
+      "respuesta": {"error": "not_found"}
+    },
+    {
+      "nombre": "sesion_vencida",
+      "estado": 409,
+      "respuesta": {"error": "expired"}
+    },
+    {
+      "nombre": "sesion_vencida_retirada",
+      "estado": 404,
+      "respuesta": {"error": "not_found"}
+    }
+  ]
+}

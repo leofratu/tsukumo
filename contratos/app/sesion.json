@@ -1,0 +1,48 @@
+{
+  "metodo": "POST",
+  "ruta": "/v1/live/session",
+  "peticion": {"mode": "station", "offer_sdp": "v=0\r\nm=audio 9 UDP/TLS/RTP/SAVPF 111\r\n", "client_version": "0.0.0", "provider": "gemini"},
+  "casos": [
+    {
+      "nombre": "abre",
+      "estado": 201,
+      "respuesta": {"session_id": "sesion-de-ejemplo", "answer_sdp": "v=0\r\ns=ejemplo\r\n", "max_seconds": 120, "budget_remaining_usd": 1.8965, "provider": "gemini", "dialect": "gemini", "renewable": true, "idioma": "es"}
+    },
+    {
+      "nombre": "sin_registro",
+      "estado": 401,
+      "texto": "unauthorized\n"
+    },
+    {
+      "nombre": "otro_proveedor",
+      "peticion": {"mode": "station", "offer_sdp": "v=0\r\nm=audio 9 UDP/TLS/RTP/SAVPF 111\r\n", "client_version": "0.0.0", "provider": "openai"},
+      "estado": 409,
+      "respuesta": {"error": "provider_mismatch", "provider": "gemini", "dialect": "gemini", "idioma": "es"}
+    },
+    {
+      "nombre": "ocupado",
+      "estado": 409,
+      "respuesta": {"error": "busy"}
+    },
+    {
+      "nombre": "demasiadas_aperturas",
+      "estado": 429,
+      "respuesta": {"error": "rate"}
+    },
+    {
+      "nombre": "sin_cuota_del_proveedor",
+      "estado": 429,
+      "respuesta": {"error": "provider_quota"}
+    },
+    {
+      "nombre": "sin_presupuesto",
+      "estado": 402,
+      "respuesta": {"error": "budget"}
+    },
+    {
+      "nombre": "proveedor_caido",
+      "estado": 502,
+      "respuesta": {"error": "upstream"}
+    }
+  ]
+}

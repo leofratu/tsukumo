@@ -1,0 +1,175 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.RECORD_AUDIO" />
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE" />
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <uses-permission android:name="android.permission.WAKE_LOCK" />
+    <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+    <!-- Alarmas exactas: USE_EXACT_ALARM la concede el sistema a apps de
+         alarmas sin que el dueño active nada; SCHEDULE_EXACT_ALARM cubre
+         Android 12 (API 31-32), donde viene concedida por defecto. -->
+    <uses-permission android:name="android.permission.USE_EXACT_ALARM" />
+    <uses-permission
+        android:name="android.permission.SCHEDULE_EXACT_ALARM"
+        android:maxSdkVersion="32" />
+    <!-- Pantalla de aviso sobre bloqueo. Si Android 14+ no la concede para
+         pantalla completa, la notificación con acciones sigue visible en la
+         pantalla bloqueada. -->
+    <uses-permission android:name="android.permission.USE_FULL_SCREEN_INTENT" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
+
+    <permission
+        android:name="${applicationId}.permission.REMINDER_INTERNAL"
+        android:protectionLevel="signature" />
+    <uses-permission android:name="${applicationId}.permission.REMINDER_INTERNAL" />
+
+    <uses-feature
+        android:name="android.hardware.microphone"
+        android:required="true" />
+
+    <application
+        android:allowBackup="false"
+        android:dataExtractionRules="@xml/data_extraction_rules"
+        android:fullBackupContent="@xml/backup_rules"
+        android:icon="@mipmap/ic_launcher"
+        android:localeConfig="@xml/locales_config"
+        android:label="@string/app_name"
+        android:roundIcon="@mipmap/ic_launcher"
+        android:theme="@android:style/Theme.Material.Light.NoActionBar">
+
+        <activity
+            android:name=".MainActivity"
+            android:exported="true"
+            android:label="@string/app_name">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+
+        <service
+            android:name=".WakeWordService"
+            android:directBootAware="true"
+            android:exported="false"
+            android:foregroundServiceType="microphone" />
+
+        <!--
+            Direct Boot: runs before the first unlock after a reboot and reads
+            the listening request from device-protected storage. After the
+            first unlock the system sends BOOT_COMPLETED; ACTION_USER_UNLOCKED
+            only reaches runtime-registered receivers, so it is not here.
+            Android 14+ may refuse the microphone service from a boot
+            receiver; the receiver then leaves a tap notice instead of looping.
+        -->
+        <receiver
+            android:name=".BootReceiver"
+            android:directBootAware="true"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.LOCKED_BOOT_COMPLETED" />
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+            </intent-filter>
+        </receiver>
+
+        <activity
+            android:name=".reminders.ReminderAlertActivity"
+            android:directBootAware="true"
+            android:exported="false"
+            android:label="@string/reminder_channel_name"
+            android:showWhenLocked="true"
+            android:turnScreenOn="true" />
+
+        <service
+            android:name=".reminders.ReminderAlertService"
+            android:directBootAware="true"
+            android:exported="false"
+            android:foregroundServiceType="mediaPlayback" />
+
+        <receiver
+            android:name=".reminders.ReminderAlarmReceiver"
+            android:directBootAware="true"
+            android:exported="false" />
+
+        <receiver
+            android:name=".reminders.ReminderActionReceiver"
+            android:directBootAware="true"
+            android:exported="false" />
+
+        <receiver
+            android:name=".reminders.ReminderTimeChangeReceiver"
+            android:directBootAware="true"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.TIME_SET" />
+                <action android:name="android.intent.action.TIMEZONE_CHANGED" />
+            </intent-filter>
+        </receiver>
+
+        <!--
+            Tap target of the "dejó de escuchar" notice. Not exported: only
+            this app's PendingIntent can send it. It checks RECORD_AUDIO at
+            tap time before starting the service, so a permission revoked
+            after the notice was posted cannot leave an unpaid
+            startForegroundService promise. directBootAware because BootReceiver
+            and the assistant can post the notice before the first unlock.
+        -->
+        <receiver
+            android:name=".StoppedNoticeReceiver"
+            android:directBootAware="true"
+            android:exported="false" />
+
+        <!--
+            The assistant is the documented way to start the microphone
+            service in the background (the app that provides the active
+            VoiceInteractionService is exempt from the while-in-use
+            restriction). directBootAware lets the system bind it before the
+            first unlock, so onReady can start listening without competing
+            with the boot receiver. Its onReady only reads
+            device-protected settings.
+        -->
+        <service
+            android:name=".AssistantVoiceInteractionService"
+            android:directBootAware="true"
+            android:exported="true"
+            android:label="@string/app_name"
+            android:permission="android.permission.BIND_VOICE_INTERACTION">
+            <intent-filter>
+                <action android:name="android.service.voice.VoiceInteractionService" />
+            </intent-filter>
+            <meta-data
+                android:name="android.voice_interaction"
+                android:resource="@xml/voice_interaction_service" />
+        </service>
+
+        <service
+            android:name=".AssistantVoiceSessionService"
+            android:directBootAware="true"
+            android:exported="true"
+            android:permission="android.permission.BIND_VOICE_INTERACTION" />
+
+        <!--
+            El filtro lo publica como reconocedor para que el sistema lo
+            encuentre. El metadato del asistente lo exige, y la clase
+            rechaza toda petición.
+        -->
+        <service
+            android:name=".AssistantRecognitionService"
+            android:exported="true"
+            android:permission="android.permission.BIND_RECOGNITION_SERVICE">
+            <intent-filter>
+                <action android:name="android.speech.RecognitionService" />
+            </intent-filter>
+            <meta-data
+                android:name="android.speech"
+                android:resource="@xml/recognition_service" />
+        </service>
+    </application>
+
+</manifest>

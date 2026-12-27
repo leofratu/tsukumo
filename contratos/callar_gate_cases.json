@@ -1,0 +1,573 @@
+{
+  "description": "Casos compartidos de la compuerta de audio. Los leen la prueba JVM y la de Python para que no se separen.",
+  "cases": [
+    {
+      "id": "llama_al_inicio",
+      "events": [
+        {
+          "at_ms": 0,
+          "event": "transcript",
+          "transcript_id": "u1",
+          "text": "Oye {{palabra}}, prende la luz de la cocina"
+        },
+        {
+          "at_ms": 100,
+          "event": "audio_start"
+        },
+        {
+          "at_ms": 2000,
+          "event": "finish"
+        }
+      ],
+      "expected": {
+        "open": true,
+        "passed": true,
+        "sounded": true
+      }
+    },
+    {
+      "id": "llama_en_medio",
+      "events": [
+        {
+          "at_ms": 0,
+          "event": "transcript",
+          "transcript_id": "u1",
+          "text": "Ya po, oye {{palabra}}, prende la luz de la cocina"
+        },
+        {
+          "at_ms": 100,
+          "event": "audio_start"
+        },
+        {
+          "at_ms": 2000,
+          "event": "finish"
+        }
+      ],
+      "expected": {
+        "open": true,
+        "passed": true,
+        "sounded": true
+      }
+    },
+    {
+      "id": "mencion_sin_llamado",
+      "events": [
+        {
+          "at_ms": 0,
+          "event": "transcript",
+          "transcript_id": "u1",
+          "text": "Le pregunté a {{palabra}} ayer por el clima"
+        },
+        {
+          "at_ms": 10,
+          "event": "audio_start"
+        },
+        {
+          "at_ms": 2000,
+          "event": "finish"
+        }
+      ],
+      "expected": {
+        "open": false,
+        "passed": false,
+        "sounded": false
+      }
+    },
+    {
+      "id": "ajeno_no_abre_a_los_700",
+      "events": [
+        {
+          "at_ms": 0,
+          "event": "transcript",
+          "transcript_id": "u1",
+          "text": "Prendí la luz del auto y se quedó sin batería"
+        },
+        {
+          "at_ms": 10,
+          "event": "audio_start"
+        },
+        {
+          "at_ms": 800,
+          "event": "deadline"
+        },
+        {
+          "at_ms": 2000,
+          "event": "finish"
+        }
+      ],
+      "expected": {
+        "open": false,
+        "passed": false,
+        "sounded": false
+      }
+    },
+    {
+      "id": "ajeno_durante_la_duda",
+      "events": [
+        {
+          "at_ms": 10,
+          "event": "audio_start"
+        },
+        {
+          "at_ms": 100,
+          "event": "transcript",
+          "transcript_id": "u1",
+          "text": "Mamá, ¿viste las llaves del auto?"
+        },
+        {
+          "at_ms": 800,
+          "event": "deadline"
+        },
+        {
+          "at_ms": 2000,
+          "event": "finish"
+        }
+      ],
+      "expected": {
+        "open": false,
+        "passed": false,
+        "sounded": false
+      }
+    },
+    {
+      "id": "indeciso_abre_provisional_y_confirma",
+      "events": [
+        {
+          "at_ms": 0,
+          "event": "transcript",
+          "transcript_id": "u1",
+          "text": "Oye"
+        },
+        {
+          "at_ms": 10,
+          "event": "audio_start"
+        },
+        {
+          "at_ms": 800,
+          "event": "deadline"
+        },
+        {
+          "at_ms": 1400,
+          "event": "audio_stop"
+        },
+        {
+          "at_ms": 2000,
+          "event": "finish"
+        }
+      ],
+      "expected": {
+        "open": true,
+        "passed": true,
+        "sounded": true
+      }
+    },
+    {
+      "id": "respuesta_mas_corta_que_la_duda",
+      "events": [
+        {
+          "at_ms": 10,
+          "event": "audio_start"
+        },
+        {
+          "at_ms": 300,
+          "event": "audio_stop"
+        },
+        {
+          "at_ms": 800,
+          "event": "deadline"
+        },
+        {
+          "at_ms": 2000,
+          "event": "finish"
+        }
+      ],
+      "expected": {
+        "open": false,
+        "passed": false,
+        "sounded": false
+      }
+    },
+    {
+      "id": "herramienta_antes_del_audio",
+      "events": [
+        {
+          "at_ms": 0,
+          "event": "not_addressed"
+        },
+        {
+          "at_ms": 100,
+          "event": "audio_start"
+        },
+        {
+          "at_ms": 2000,
+          "event": "finish"
+        }
+      ],
+      "expected": {
+        "open": false,
+        "passed": false,
+        "sounded": false
+      }
+    },
+    {
+      "id": "delta_tardio_del_mismo_no_borra_el_silencio",
+      "events": [
+        {
+          "at_ms": 0,
+          "event": "transcript",
+          "transcript_id": "u1",
+          "text": "Hola"
+        },
+        {
+          "at_ms": 10,
+          "event": "not_addressed"
+        },
+        {
+          "at_ms": 20,
+          "event": "transcript",
+          "transcript_id": "u1",
+          "text": " amigo"
+        },
+        {
+          "at_ms": 100,
+          "event": "audio_start"
+        },
+        {
+          "at_ms": 2000,
+          "event": "finish"
+        }
+      ],
+      "expected": {
+        "open": false,
+        "passed": false,
+        "sounded": false
+      }
+    },
+    {
+      "id": "transcript_nuevo_borra_el_silencio",
+      "events": [
+        {
+          "at_ms": 0,
+          "event": "transcript",
+          "transcript_id": "u1",
+          "text": "Hola"
+        },
+        {
+          "at_ms": 10,
+          "event": "not_addressed"
+        },
+        {
+          "at_ms": 20,
+          "event": "transcript",
+          "transcript_id": "u2",
+          "text": "Hola"
+        },
+        {
+          "at_ms": 100,
+          "event": "audio_start"
+        },
+        {
+          "at_ms": 1500,
+          "event": "audio_stop"
+        },
+        {
+          "at_ms": 2000,
+          "event": "finish"
+        }
+      ],
+      "expected": {
+        "open": true,
+        "passed": true,
+        "sounded": true
+      }
+    },
+    {
+      "id": "funcion_real_abre_respuesta_muda",
+      "events": [
+        {
+          "at_ms": 0,
+          "event": "not_addressed"
+        },
+        {
+          "at_ms": 100,
+          "event": "audio_start"
+        },
+        {
+          "at_ms": 200,
+          "event": "real_function"
+        },
+        {
+          "at_ms": 2000,
+          "event": "finish"
+        }
+      ],
+      "expected": {
+        "open": true,
+        "passed": true,
+        "sounded": true
+      }
+    },
+    {
+      "id": "herramienta_tras_apertura_provisional",
+      "events": [
+        {
+          "at_ms": 10,
+          "event": "audio_start"
+        },
+        {
+          "at_ms": 800,
+          "event": "deadline"
+        },
+        {
+          "at_ms": 1000,
+          "event": "not_addressed"
+        },
+        {
+          "at_ms": 2000,
+          "event": "finish"
+        }
+      ],
+      "expected": {
+        "open": false,
+        "passed": false,
+        "sounded": true
+      }
+    },
+    {
+      "id": "tres_palabras_sin_cierre",
+      "events": [
+        {
+          "at_ms": 0,
+          "event": "transcript",
+          "transcript_id": "u1",
+          "text": "prendí la luz"
+        },
+        {
+          "at_ms": 10,
+          "event": "audio_start"
+        },
+        {
+          "at_ms": 800,
+          "event": "deadline"
+        },
+        {
+          "at_ms": 2000,
+          "event": "finish"
+        }
+      ],
+      "expected": {
+        "open": true,
+        "passed": false,
+        "sounded": true
+      }
+    },
+    {
+      "id": "tres_palabras_con_espacio_final",
+      "events": [
+        {
+          "at_ms": 0,
+          "event": "transcript",
+          "transcript_id": "u1",
+          "text": "prendí la luz "
+        },
+        {
+          "at_ms": 10,
+          "event": "audio_start"
+        },
+        {
+          "at_ms": 800,
+          "event": "deadline"
+        },
+        {
+          "at_ms": 2000,
+          "event": "finish"
+        }
+      ],
+      "expected": {
+        "open": false,
+        "passed": false,
+        "sounded": false
+      }
+    },
+    {
+      "id": "tres_palabras_con_punto",
+      "events": [
+        {
+          "at_ms": 0,
+          "event": "transcript",
+          "transcript_id": "u1",
+          "text": "prendí la luz."
+        },
+        {
+          "at_ms": 10,
+          "event": "audio_start"
+        },
+        {
+          "at_ms": 800,
+          "event": "deadline"
+        },
+        {
+          "at_ms": 2000,
+          "event": "finish"
+        }
+      ],
+      "expected": {
+        "open": false,
+        "passed": false,
+        "sounded": false
+      }
+    },
+    {
+      "id": "transcript_sin_id_abre_por_llamado",
+      "events": [
+        {
+          "at_ms": 0,
+          "event": "transcript",
+          "transcript_id": null,
+          "text": "Oye {{palabra}}"
+        },
+        {
+          "at_ms": 10,
+          "event": "audio_start"
+        },
+        {
+          "at_ms": 2000,
+          "event": "finish"
+        }
+      ],
+      "expected": {
+        "open": true,
+        "passed": true,
+        "sounded": true
+      }
+    },
+    {
+      "id": "transcript_sin_id_no_borra_silencio",
+      "events": [
+        {
+          "at_ms": 0,
+          "event": "transcript",
+          "transcript_id": "u1",
+          "text": "Hola"
+        },
+        {
+          "at_ms": 10,
+          "event": "not_addressed"
+        },
+        {
+          "at_ms": 20,
+          "event": "transcript",
+          "transcript_id": null,
+          "text": " amigo"
+        },
+        {
+          "at_ms": 100,
+          "event": "audio_start"
+        },
+        {
+          "at_ms": 2000,
+          "event": "finish"
+        }
+      ],
+      "expected": {
+        "open": false,
+        "passed": false,
+        "sounded": false
+      }
+    },
+    {
+      "id": "pregunta_corta_tras_ajeno",
+      "events": [
+        {
+          "at_ms": 0,
+          "event": "transcript",
+          "transcript_id": "u1",
+          "text": "Mamá, ¿viste las llaves del auto?"
+        },
+        {
+          "at_ms": 100,
+          "event": "audio_start"
+        },
+        {
+          "at_ms": 300,
+          "event": "audio_stop"
+        },
+        {
+          "at_ms": 400,
+          "event": "transcript",
+          "transcript_id": "u2",
+          "text": "¿Me escuchas?"
+        },
+        {
+          "at_ms": 500,
+          "event": "audio_start"
+        },
+        {
+          "at_ms": 900,
+          "event": "deadline"
+        },
+        {
+          "at_ms": 2000,
+          "event": "finish"
+        }
+      ],
+      "expected": {
+        "open": false,
+        "passed": false,
+        "sounded": false
+      }
+    },
+    {
+      "id": "transcript_tardio_llama",
+      "events": [
+        {
+          "at_ms": 8000,
+          "event": "audio_start"
+        },
+        {
+          "at_ms": 14900,
+          "event": "transcript",
+          "transcript_id": "u1",
+          "text": "Oye {{palabra}}"
+        },
+        {
+          "at_ms": 16000,
+          "event": "finish"
+        }
+      ],
+      "expected": {
+        "open": true,
+        "passed": true,
+        "sounded": true
+      }
+    },
+    {
+      "id": "transcript_tardio_ajeno_tras_el_vencimiento",
+      "events": [
+        {
+          "at_ms": 8000,
+          "event": "audio_start"
+        },
+        {
+          "at_ms": 8700,
+          "event": "deadline"
+        },
+        {
+          "at_ms": 9500,
+          "event": "transcript",
+          "transcript_id": "u2",
+          "text": "Prendí la luz del auto y se quedó sin batería"
+        },
+        {
+          "at_ms": 16000,
+          "event": "finish"
+        }
+      ],
+      "expected": {
+        "open": false,
+        "passed": false,
+        "sounded": true
+      }
+    }
+  ]
+}

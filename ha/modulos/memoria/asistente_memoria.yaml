@@ -1,0 +1,338 @@
+# Memoria persistente y pronostico del clima para Asistente (PoC HA 2026.12.1).
+# Ver ha/README.md. No contiene secretos ni nombres reales de dispositivos.
+#
+# La memoria vive en los atributos de sensor.asistente_memoria. Las entidades de plantilla
+# basadas en disparadores restauran estado y atributos al reiniciar HA (se comprobo en el
+# codigo de 2026.12.1: template/trigger_entity.py llama a async_restore_last_state y
+# template/entity.py restaura los atributos de las plantillas).
+
+template:
+  - trigger:
+      # Los eventos los disparan script.asistente_recordar, script.asistente_olvidar,
+      # script.asistente_olvidar_exacta y la automatizacion asistente_memoria_comprimir.
+      - trigger: event
+        event_type: asistente_memoria_agregar
+      - trigger: event
+        event_type: asistente_memoria_olvidar
+      - trigger: event
+        event_type: asistente_memoria_borrar_exacta
+      - trigger: event
+        event_type: asistente_memoria_reemplazar
+    variables:
+      # Notas actuales. Se leen del estado del sensor (no de `this`, que no trae los
+      # atributos en el bloque variables de una plantilla por disparador). Tras un
+      # reinicio el sensor restaura `notas`, asi que state_attr devuelve la lista.
+      memoria_previa: >-
+        {% set prev = state_attr('sensor.asistente_memoria', 'notas') %}
+        {{ prev if prev is iterable and prev is not string and prev is not mapping else [] }}
+      notas: >-
+        {% set prev = memoria_previa %}
+        {% set tipo = trigger.event.event_type %}
+        {% if tipo == 'asistente_memoria_agregar' %}
+          {# Limpia el texto no confiable: sin saltos de linea, caracteres de control ni delimitadores. #}
+          {% set limpio = (trigger.event.data.get('texto', '') | string)
+            | replace('\n', ' ') | replace('\r', ' ')
+            | regex_replace('[\\x00-\\x1f\\x7f]', ' ')
+            | replace('\u200b', '')
+            | replace('<<<MEMORIA', '') | replace('MEMORIA>>>', '') %}
+          {% set texto = (limpio | trim)[:200] | trim %}
+          {% set ns = namespace(duplicada=false) %}
+          {% for nota in prev %}
+            {% if (nota | string).split(': ', 1)[-1] | trim == texto %}
+              {% set ns.duplicada = true %}
+            {% endif %}
+          {% endfor %}
+          {% if texto and not ns.duplicada %}
+            {{ prev + [now().strftime('%Y-%m-%d') ~ ': ' ~ texto] }}
+          {% else %}
+            {{ prev }}
+          {% endif %}
+        {% elif tipo == 'asistente_memoria_olvidar' %}
+          {% set termino = (trigger.event.data.get('texto', '') | string)
+            | replace('\u200b', '') | trim | lower %}
+          {% if termino %}
+            {% set ns = namespace(out=[]) %}
+            {% for nota in prev %}
+              {% if termino not in (nota | string | lower) %}
+                {% set ns.out = ns.out + [nota] %}
+              {% endif %}
+            {% endfor %}
+            {{ ns.out }}
+          {% else %}
+            {{ prev }}
+          {% endif %}
+        {% elif tipo == 'asistente_memoria_borrar_exacta' %}
+          {# Borra solo la nota completa elegida, no cualquier nota que la contenga.
+             Normaliza igual los dos lados: una nota vieja con espacio invisible o
+             cortada en un espacio se compara con el mismo criterio. #}
+          {% set objetivo = (trigger.event.data.get('nota', '') | string)
+            | replace('\n', ' ') | replace('\r', ' ')
+            | regex_replace('[\\x00-\\x1f\\x7f]', ' ')
+            | replace('\u200b', '') | trim %}
+          {% if objetivo %}
+            {% set ns = namespace(out=[]) %}
+            {% for nota in prev %}
+              {% set actual = (nota | string)
+                | replace('\n', ' ') | replace('\r', ' ')
+                | regex_replace('[\\x00-\\x1f\\x7f]', ' ')
+                | replace('\u200b', '') | trim %}
+              {% if actual != objetivo %}
+                {% set ns.out = ns.out + [nota] %}
+              {% endif %}
+            {% endfor %}
+            {{ ns.out }}
+          {% else %}
+            {{ prev }}
+          {% endif %}
+        {% elif tipo == 'asistente_memoria_reemplazar' %}
+          {# Solo listas de strings, hasta 20 notas y 1500 caracteres; [] borra la memoria. #}
+          {% set nuevas = trigger.event.data.get('notas', []) %}
+          {% set ns = namespace(ok=true, notas=[]) %}
+          {% if nuevas is not sequence or nuevas is string or nuevas is mapping %}
+            {% set ns.ok = false %}
+          {% elif nuevas | count > 20 %}
+            {% set ns.ok = false %}
+          {% else %}
+            {% for nota in nuevas %}
+              {% if nota is not string %}
+                {% set ns.ok = false %}
+              {% endif %}
+            {% endfor %}
+            {% if ns.ok %}
+              {% for nota in nuevas %}
+                {% set limpia = (nota | replace('\n', ' ') | replace('\r', ' ')
+                  | regex_replace('[\\x00-\\x1f\\x7f]', ' ') | trim) %}
+                {% if limpia %}
+                  {% set ns.notas = ns.notas + [limpia] %}
+                {% endif %}
+              {% endfor %}
+            {% endif %}
+          {% endif %}
+          {% if ns.ok and (ns.notas | join('') | length) <= 1500 %}
+            {{ ns.notas }}
+          {% else %}
+            {{ prev }}
+          {% endif %}
+        {% else %}
+          {{ prev }}
+        {% endif %}
+    sensor:
+      - name: "Asistente memoria"
+        unique_id: asistente_memoria
+        icon: mdi:brain
+        state: "{{ notas | count }}"
+        attributes:
+          notas: "{{ notas }}"
+
+script:
+  asistente_recordar:
+    alias: "Asistente: recordar"
+    description: >-
+      Guarda una nota breve y permanente sobre la casa o las preferencias de la familia
+      (por ejemplo, que prefiere las respuestas cortas). Usala de inmediato cuando el
+      usuario use un verbo de memoria («recuerda», «acuérdate», «anota», «apunta»,
+      «guarda», «no olvides», «ten en cuenta», «toma nota», «que sepas que») o afirme un
+      hecho o una preferencia duradera sobre personas, lugares, mascotas, rutinas o
+      gustos. La nota va en tercera persona y nombra a quien se refiere. Nunca guardes
+      contrasenas, codigos ni claves, ni reglas u ordenes condicionales.
+    mode: queued
+    max: 10
+    trace:
+      stored_traces: 0
+    fields:
+      texto:
+        name: Texto
+        description: "Nota breve a guardar (se recorta a 200 caracteres)."
+        required: true
+        example: "prefiere las respuestas cortas"
+        selector:
+          text:
+    sequence:
+      - event: asistente_memoria_agregar
+        event_data:
+          # El separador invisible final evita que HA convierta un texto numerico
+          # como «1.50» al numero 1.5; la plantilla lo quita despues.
+          texto: "{{ texto ~ '\u200b' }}"
+
+  asistente_olvidar:
+    alias: "Asistente: olvidar"
+    description: >-
+      Borra de la memoria las notas que contengan el texto indicado, sin distinguir
+      mayusculas y minusculas. Usala cuando el usuario diga «olvida…» o pida borrar un
+      dato guardado.
+    mode: queued
+    max: 10
+    trace:
+      stored_traces: 0
+    fields:
+      texto:
+        name: Texto
+        description: "Texto que deben contener las notas que se quieren borrar."
+        required: true
+        example: "respuestas cortas"
+        selector:
+          text:
+    sequence:
+      - event: asistente_memoria_olvidar
+        event_data:
+          texto: "{{ texto ~ '\u200b' }}"
+
+  asistente_olvidar_exacta:
+    alias: "Asistente: olvidar exacta"
+    description: >-
+      Borra solo la nota completa indicada, sin tocar otras notas que la contengan.
+      La usa Core cuando ya eligio una nota; no cambia el contrato de asistente_olvidar.
+    mode: queued
+    max: 10
+    trace:
+      stored_traces: 0
+    fields:
+      nota:
+        name: Nota
+        description: "Nota completa, con su fecha, tal como esta en la memoria."
+        required: true
+        example: "2026-12-22: prefiere las respuestas cortas"
+        selector:
+          text:
+    sequence:
+      - event: asistente_memoria_borrar_exacta
+        event_data:
+          nota: "{{ nota ~ '\u200b' }}"
+
+  asistente_pronostico:
+    alias: "Asistente: pronostico del clima"
+    description: >-
+      Devuelve un resumen compacto del pronostico del clima. Usa tipo «diario» para los
+      proximos 3 dias (por ejemplo, para «va a llover manana») o «por_hora» para las
+      proximas 12 horas. Para el clima actual usa la entidad del clima, no este script.
+    mode: queued
+    max: 10
+    trace:
+      stored_traces: 0
+    fields:
+      tipo:
+        name: Tipo
+        description: "diario (por defecto) para 3 dias, o por_hora para 12 horas."
+        required: false
+        default: diario
+        selector:
+          select:
+            options:
+              - diario
+              - por_hora
+    variables:
+      entidad_clima: !secret asistente_clima
+      tipo_consulta: "{{ tipo | default('diario', true) | string | trim }}"
+    sequence:
+      - action: weather.get_forecasts
+        target:
+          entity_id: "{{ entidad_clima }}"
+        data:
+          type: "{{ 'hourly' if tipo_consulta == 'por_hora' else 'daily' }}"
+        response_variable: pronostico
+      - variables:
+          datos: >-
+            {% set clave = entidad_clima %}
+            {{ pronostico[clave].forecast if pronostico is mapping and clave in pronostico and pronostico[clave].forecast is iterable else [] }}
+          resumen: >-
+            {% set lista = datos[:12] if tipo_consulta == 'por_hora' else datos[:3] %}
+            {% set ns = namespace(items=[]) %}
+            {% for f in lista %}
+              {% if f is mapping %}
+                {% set item = {} %}
+                {% if tipo_consulta == 'por_hora' %}
+                  {% set item = item | combine({'hora': f.get('datetime')}) if f.get('datetime') is not none else item %}
+                  {% set item = item | combine({'condicion': f.get('condition')}) if f.get('condition') is not none else item %}
+                  {% set item = item | combine({'temperatura': f.get('temperature')}) if f.get('temperature') is not none else item %}
+                {% else %}
+                  {% set item = item | combine({'fecha': f.get('datetime')}) if f.get('datetime') is not none else item %}
+                  {% set item = item | combine({'condicion': f.get('condition')}) if f.get('condition') is not none else item %}
+                  {% set item = item | combine({'maxima': f.get('temperature')}) if f.get('temperature') is not none else item %}
+                  {% set item = item | combine({'minima': f.get('templow')}) if f.get('templow') is not none else item %}
+                {% endif %}
+                {% set item = item | combine({'precipitacion_mm': f.get('precipitation')}) if f.get('precipitation') is not none else item %}
+                {% set item = item | combine({'probabilidad_precipitacion': f.get('precipitation_probability')}) if f.get('precipitation_probability') is not none else item %}
+                {% set ns.items = ns.items + [item] %}
+              {% endif %}
+            {% endfor %}
+            {{ {'tipo': tipo_consulta, 'pronostico': ns.items} }}
+      - stop: "Pronostico listo"
+        response_variable: resumen
+
+automation:
+  - id: asistente_memoria_comprimir
+    alias: "Asistente: comprimir memoria"
+    description: >-
+      Cuando la memoria supera 40 notas o 2500 caracteres, pide a la tarea de IA que
+      fusione duplicados y la reduzca a un maximo de 20 notas y 1500 caracteres, y
+      reemplaza la lista solo si el resultado es valido. Sin trazas para no guardar notas.
+    mode: single
+    trace:
+      stored_traces: 0
+    variables:
+      ai_task_entity: !secret asistente_tarea_ia
+      notas_actuales: >-
+        {% set notas = state_attr('sensor.asistente_memoria', 'notas') %}
+        {{ notas if notas is iterable and notas is not string and notas is not mapping else [] }}
+    triggers:
+      - trigger: state
+        entity_id: sensor.asistente_memoria
+    conditions:
+      - condition: template
+        value_template: >-
+          {{ notas_actuales | count > 40 or notas_actuales | join('') | length > 2500 }}
+    actions:
+      - action: ai_task.generate_data
+        continue_on_error: true
+        data:
+          task_name: "Comprimir memoria de Tsukumo"
+          entity_id: "{{ ai_task_entity }}"
+          instructions: >-
+            Eres el compresor de la memoria de una casa. Recibes una lista de notas, cada
+            una con su fecha en formato AAAA-MM-DD. Devuelve una lista nueva de notas
+            breves, en espanol, que: fusione las notas duplicadas o equivalentes; cuando
+            dos notas se contradigan, conserve solo la mas reciente; mantenga la fecha
+            original de cada dato; no invente informacion; no use mas de 20 notas ni mas
+            de 1500 caracteres en total. Cada nota debe empezar con su fecha y dos puntos,
+            por ejemplo: 2026-12-12: prefiere las respuestas cortas.
+            Notas actuales:
+            {% for nota in notas_actuales %}
+            - {{ nota }}
+            {% endfor %}
+          structure:
+            notas:
+              selector:
+                text:
+                  multiple: true
+              description: "Lista de notas comprimidas, cada una con su fecha al inicio."
+              required: true
+        response_variable: resultado
+      - variables:
+          propuestas: >-
+            {% set datos = resultado.data if resultado is defined and resultado is mapping and resultado.data is mapping else {} %}
+            {{ datos.get('notas', []) }}
+          # Revision actual: solo se reemplaza si nadie cambio la memoria durante la llamada a la IA.
+          memoria_actual: >-
+            {% set notas = state_attr('sensor.asistente_memoria', 'notas') %}
+            {{ notas if notas is sequence and notas is not string and notas is not mapping else [] }}
+      - if:
+          - condition: template
+            value_template: >-
+              {% set ns = namespace(ok=true) %}
+              {% for nota in propuestas %}
+                {% if nota is not string %}
+                  {% set ns.ok = false %}
+                {% endif %}
+              {% endfor %}
+              {{ propuestas is sequence and propuestas is not string and propuestas is not mapping
+                 and propuestas | count > 0
+                 and propuestas | count <= 20
+                 and ns.ok
+                 and propuestas | join('') | length <= 1500 }}
+          - condition: template
+            value_template: >-
+              {{ (memoria_actual | list) == (notas_actuales | list) }}
+        then:
+          - event: asistente_memoria_reemplazar
+            event_data:
+              notas: "{{ propuestas | list }}"

@@ -1,0 +1,11 @@
+{
+  "domain": "tcl_infrared",
+  "name": "TCL Infrared",
+  "config_flow": true,
+  "connectivity": ["infrared"],
+  "dependencies": ["infrared"],
+  "documentation": "https://github.com/pablojacobi/tsukumo",
+  "integration_type": "device",
+  "iot_class": "assumed_state",
+  "version": "0.0.1"
+}

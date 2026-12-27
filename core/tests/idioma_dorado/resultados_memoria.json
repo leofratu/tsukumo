@@ -1,0 +1,21 @@
+{
+  "recordar": "bien | Lo anoto.",
+  "recordar secreto": "error | Eso no lo guardo.",
+  "recordar largo": "error | No puedo guardar eso.",
+  "recordar mal pedido": "error | No entendí ese pedido.",
+  "recordar no sale": "error | No pude guardarlo.",
+  "olvidar": "bien | Listo, borré: riego los lunes",
+  "olvidar varias": "bien | Hay varias notas que coinciden: té verde en la tarde; té negro en la mañana. ¿Cuál borro?",
+  "olvidar ninguna": "bien | No encontré notas con eso.",
+  "olvidar muy corto": "error | Dime un poco más para no borrar de más.",
+  "olvidar mal pedido": "error | No entendí ese pedido.",
+  "olvidar no sale": "error | No pude borrarla.",
+  "recordar sin respuesta, se ve al releer": "bien | Lo anoto.",
+  "olvidar sin respuesta, se ve al releer": "bien | Listo, borré: riego los lunes",
+  "recordar sin respuesta, no se ve": "error | No pude confirmar que quedó guardado.",
+  "olvidar sin respuesta, no se ve": "error | No pude confirmar que se borró.",
+  "recordar no se ve a tiempo, aparece al releer": "bien | Lo anoto.",
+  "olvidar no se ve a tiempo, aparece al releer": "bien | Listo, borré: riego los lunes",
+  "recordar no se ve": "error | No pude confirmar que quedó guardado.",
+  "olvidar no se ve": "error | No pude confirmar que se borró."
+}

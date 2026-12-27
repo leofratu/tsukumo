@@ -1,0 +1,35 @@
+{
+  "session": {
+    "model": "gpt-live-1.2",
+    "instructions": "Eres Tsukumo, un asistente de voz. Hablas español de México, en frases cortas.",
+    "store": false,
+    "audio": {
+      "output": {
+        "voice": "luciernaga"
+      }
+    },
+    "delegation": {
+      "type": "client"
+    },
+    "client": {
+      "data_channel": {
+        "allowed_client_events": [],
+        "allowed_server_events": [
+          {
+            "type": "session.started"
+          },
+          {
+            "type": "session.closed"
+          },
+          {
+            "type": "session.output_transcript.delta"
+          }
+        ]
+      }
+    }
+  },
+  "transport": {
+    "type": "webrtc",
+    "sdp": "v=0"
+  }
+}

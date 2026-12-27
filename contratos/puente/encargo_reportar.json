@@ -1,0 +1,63 @@
+{
+  "metodo": "POST",
+  "ruta": "/v1/puente/encargos/{encargo}",
+  "parametros": {"encargo": "0a1b2c3d"},
+  "peticion": {"estado": "listo", "resumen": "informe resumido", "intento": 1, "reportante": "puente", "dudoso": false, "orca_session_id": "sesion-orca-de-ejemplo"},
+  "casos": [
+    {
+      "nombre": "aceptado",
+      "estado": 200,
+      "respuesta": {"id": "0a1b2c3d", "texto": "resume el informe de ejemplo", "creado": 1700000000.5, "estado": "listo", "resumen": "informe resumido", "actualizado": 1700000060.5, "orca_session_id": "sesion-orca-de-ejemplo", "intento": 1, "dudoso": false}
+    },
+    {
+      "nombre": "fallido_dudoso",
+      "peticion": {"estado": "fallido", "resumen": "sin confirmacion", "intento": 1, "reportante": "puente", "dudoso": true},
+      "estado": 200,
+      "respuesta": {"id": "0a1b2c3d", "texto": "resume el informe de ejemplo", "creado": 1700000000.5, "estado": "fallido", "resumen": "sin confirmacion", "actualizado": 1700000060.5, "orca_session_id": null, "intento": 1, "dudoso": true}
+    },
+    {
+      "nombre": "chat_quita_la_duda",
+      "peticion": {"estado": "fallido", "resumen": "no habia informe", "intento": 1, "reportante": "chat", "dudoso": false},
+      "estado": 200,
+      "respuesta": {"id": "0a1b2c3d", "texto": "resume el informe de ejemplo", "creado": 1700000000.5, "estado": "fallido", "resumen": "no habia informe", "actualizado": 1700000060.5, "orca_session_id": null, "intento": 1, "dudoso": false}
+    },
+    {
+      "nombre": "sin_registro",
+      "estado": 401,
+      "texto": "unauthorized\n"
+    },
+    {
+      "nombre": "invalido",
+      "peticion": {"estado": "inventado", "resumen": "informe resumido", "intento": 1, "reportante": "puente", "dudoso": false, "orca_session_id": "sesion-orca-de-ejemplo"},
+      "estado": 400,
+      "respuesta": {"error": "bad_request"}
+    },
+    {
+      "nombre": "no_existe",
+      "parametros": {"encargo": "ffffffff"},
+      "estado": 404,
+      "respuesta": {"error": "encargo_not_found"}
+    },
+    {
+      "nombre": "apagado",
+      "estado": 404,
+      "texto": "404: Not Found"
+    },
+    {
+      "nombre": "intento_anterior",
+      "peticion": {"estado": "listo", "resumen": "informe resumido", "intento": 0, "reportante": "puente", "dudoso": false, "orca_session_id": "sesion-orca-de-ejemplo"},
+      "estado": 409,
+      "respuesta": {"error": "intento_anterior"}
+    },
+    {
+      "nombre": "conflicto",
+      "estado": 409,
+      "respuesta": {"error": "conflict"}
+    },
+    {
+      "nombre": "archivo_ilegible",
+      "estado": 503,
+      "respuesta": {"error": "encargos_ilegibles"}
+    }
+  ]
+}

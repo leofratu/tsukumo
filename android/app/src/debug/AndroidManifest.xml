@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <!--
+        Solo builds debug: permite HTTP claro hacia el stub local en loopback o
+        RFC1918 (validado por StubUrlPolicy). Release mantiene cleartext bloqueado.
+    -->
+    <application android:usesCleartextTraffic="true" />
+
+</manifest>

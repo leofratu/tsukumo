@@ -1,0 +1,25 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Configurar aire acondicionado TCL",
+        "description": "Elige el nombre que verás en Home Assistant y el emisor infrarrojo que apunta al aparato. El nombre pasa a ser el del dispositivo y el de la entidad climate.",
+        "data": {
+          "name": "Nombre",
+          "infrared_emitter_entity_id": "Emisor infrarrojo"
+        },
+        "data_description": {
+          "name": "Por ejemplo Polar; crea climate.polar.",
+          "infrared_emitter_entity_id": "El emisor cuyo LED infrarrojo apunta al aire acondicionado."
+        }
+      }
+    },
+    "abort": {
+      "already_configured": "Este emisor infrarrojo ya lo usa otro aire acondicionado TCL.",
+      "no_infrared_emitters": "No hay ningún emisor infrarrojo disponible. Agrega primero un emisor infrarrojo."
+    },
+    "error": {
+      "name_required": "Escribe un nombre para el aire acondicionado."
+    }
+  }
+}

@@ -1,0 +1,38 @@
+{
+  "metodo": "POST",
+  "ruta": "/v1/recordatorios/{ocurrencia}/visto",
+  "parametros": {"ocurrencia": "0a1b2c3d:1700000600"},
+  "casos": [
+    {
+      "nombre": "marcado",
+      "estado": 200,
+      "respuesta": {"ocurrencia": "0a1b2c3d:1700000600", "estado": "visto", "revision": 1}
+    },
+    {
+      "nombre": "sin_registro",
+      "estado": 401,
+      "texto": "unauthorized\n"
+    },
+    {
+      "nombre": "credencial_de_otro_rol",
+      "estado": 403,
+      "respuesta": {"error": "forbidden"}
+    },
+    {
+      "nombre": "no_existe",
+      "parametros": {"ocurrencia": "ffffffff:1700000600"},
+      "estado": 404,
+      "respuesta": {"error": "ocurrencia_not_found"}
+    },
+    {
+      "nombre": "apagado",
+      "estado": 404,
+      "texto": "404: Not Found"
+    },
+    {
+      "nombre": "archivo_ilegible",
+      "estado": 503,
+      "respuesta": {"error": "recordatorios_ilegibles"}
+    }
+  ]
+}

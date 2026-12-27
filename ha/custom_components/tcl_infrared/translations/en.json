@@ -1,0 +1,25 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Set up TCL air conditioner",
+        "description": "Choose the name shown in Home Assistant and the infrared emitter that points at the unit. The name becomes the device name and the climate entity id.",
+        "data": {
+          "name": "Name",
+          "infrared_emitter_entity_id": "Infrared emitter"
+        },
+        "data_description": {
+          "name": "For example Polar; it creates climate.polar.",
+          "infrared_emitter_entity_id": "The emitter whose infrared LED points at the air conditioner."
+        }
+      }
+    },
+    "abort": {
+      "already_configured": "This infrared emitter is already used by another TCL air conditioner.",
+      "no_infrared_emitters": "No infrared emitter is available. Add an infrared emitter first."
+    },
+    "error": {
+      "name_required": "Enter a name for the air conditioner."
+    }
+  }
+}

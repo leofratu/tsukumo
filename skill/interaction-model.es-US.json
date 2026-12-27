@@ -1,0 +1,647 @@
+{
+  "interactionModel": {
+    "languageModel": {
+      "invocationName": "tsukumo",
+      "intents": [
+        {
+          "name": "AskIntent",
+          "slots": [
+            {
+              "name": "query",
+              "type": "TEXTO"
+            }
+          ],
+          "samples": [
+            "{query}",
+            "dime {query}",
+            "oye {query}",
+            "tsukumo {query}",
+            "por favor {query}",
+            "consulta {query}",
+            "pregunta {query}",
+            "puedes {query}",
+            "necesito que {query}"
+          ]
+        },
+        {
+          "name": "AMAZON.HelpIntent",
+          "samples": []
+        },
+        {
+          "name": "AMAZON.StopIntent",
+          "samples": []
+        },
+        {
+          "name": "AMAZON.CancelIntent",
+          "samples": []
+        },
+        {
+          "name": "AMAZON.FallbackIntent",
+          "samples": []
+        }
+      ],
+      "types": [
+        {
+          "name": "TEXTO",
+          "values": [
+            {
+              "name": {
+                "value": "hola"
+              }
+            },
+            {
+              "name": {
+                "value": "qué hora es"
+              }
+            },
+            {
+              "name": {
+                "value": "cuál es la capital de australia"
+              }
+            },
+            {
+              "name": {
+                "value": "enciende la luz del living"
+              }
+            },
+            {
+              "name": {
+                "value": "apaga la luz del living"
+              }
+            },
+            {
+              "name": {
+                "value": "apaga todas las luces"
+              }
+            },
+            {
+              "name": {
+                "value": "enciende la luz de la cocina"
+              }
+            },
+            {
+              "name": {
+                "value": "apaga la luz del dormitorio"
+              }
+            },
+            {
+              "name": {
+                "value": "prende el computador"
+              }
+            },
+            {
+              "name": {
+                "value": "apaga el computador"
+              }
+            },
+            {
+              "name": {
+                "value": "qué tiempo va a hacer mañana"
+              }
+            },
+            {
+              "name": {
+                "value": "va a llover hoy"
+              }
+            },
+            {
+              "name": {
+                "value": "cuántos grados hace afuera"
+              }
+            },
+            {
+              "name": {
+                "value": "cómo está la batería solar"
+              }
+            },
+            {
+              "name": {
+                "value": "cuánta energía están generando los paneles"
+              }
+            },
+            {
+              "name": {
+                "value": "cuánto queda de batería"
+              }
+            },
+            {
+              "name": {
+                "value": "qué día es hoy"
+              }
+            },
+            {
+              "name": {
+                "value": "cuándo es navidad"
+              }
+            },
+            {
+              "name": {
+                "value": "quién ganó el último mundial"
+              }
+            },
+            {
+              "name": {
+                "value": "quién fue pablo neruda"
+              }
+            },
+            {
+              "name": {
+                "value": "por qué el cielo es azul"
+              }
+            },
+            {
+              "name": {
+                "value": "cómo se hace un pan amasado"
+              }
+            },
+            {
+              "name": {
+                "value": "dame una receta con pollo y arroz"
+              }
+            },
+            {
+              "name": {
+                "value": "cuéntame un chiste"
+              }
+            },
+            {
+              "name": {
+                "value": "cuéntame algo interesante"
+              }
+            },
+            {
+              "name": {
+                "value": "explícame qué es la inteligencia artificial"
+              }
+            },
+            {
+              "name": {
+                "value": "traduce buenos días al inglés"
+              }
+            },
+            {
+              "name": {
+                "value": "cómo se dice gracias en japonés"
+              }
+            },
+            {
+              "name": {
+                "value": "cuánto es quince por treinta y siete"
+              }
+            },
+            {
+              "name": {
+                "value": "convierte cien dólares a pesos chilenos"
+              }
+            },
+            {
+              "name": {
+                "value": "cuál es la raíz cuadrada de ciento cuarenta y cuatro"
+              }
+            },
+            {
+              "name": {
+                "value": "recomiéndame una película para ver esta noche"
+              }
+            },
+            {
+              "name": {
+                "value": "recomiéndame un anime"
+              }
+            },
+            {
+              "name": {
+                "value": "qué serie me recomiendas"
+              }
+            },
+            {
+              "name": {
+                "value": "deja el living listo para ver anime"
+              }
+            },
+            {
+              "name": {
+                "value": "apaga todo lo que no estamos usando"
+              }
+            },
+            {
+              "name": {
+                "value": "qué dispositivos quedaron prendidos"
+              }
+            },
+            {
+              "name": {
+                "value": "está encendida la luz de la cocina"
+              }
+            },
+            {
+              "name": {
+                "value": "cuánto tiempo se demora en hervir un huevo"
+              }
+            },
+            {
+              "name": {
+                "value": "cuántas calorías tiene una manzana"
+              }
+            },
+            {
+              "name": {
+                "value": "qué puedo cocinar con lo que tengo"
+              }
+            },
+            {
+              "name": {
+                "value": "ayúdame a planificar el fin de semana"
+              }
+            },
+            {
+              "name": {
+                "value": "qué hago si me duele la cabeza"
+              }
+            },
+            {
+              "name": {
+                "value": "cómo funciona un panel solar"
+              }
+            },
+            {
+              "name": {
+                "value": "cuál es el planeta más grande del sistema solar"
+              }
+            },
+            {
+              "name": {
+                "value": "cuántos habitantes tiene chile"
+              }
+            },
+            {
+              "name": {
+                "value": "cuál es el río más largo del mundo"
+              }
+            },
+            {
+              "name": {
+                "value": "resume la historia de roma en dos frases"
+              }
+            },
+            {
+              "name": {
+                "value": "dime un dato curioso sobre los pulpos"
+              }
+            },
+            {
+              "name": {
+                "value": "qué significa la palabra efímero"
+              }
+            },
+            {
+              "name": {
+                "value": "cómo se escribe excepción"
+              }
+            },
+            {
+              "name": {
+                "value": "a qué distancia está la luna"
+              }
+            },
+            {
+              "name": {
+                "value": "cuándo fue la independencia de chile"
+              }
+            },
+            {
+              "name": {
+                "value": "quién escribió cien años de soledad"
+              }
+            },
+            {
+              "name": {
+                "value": "cuál es la diferencia entre un virus y una bacteria"
+              }
+            },
+            {
+              "name": {
+                "value": "me puedes ayudar con una tarea de matemáticas"
+              }
+            },
+            {
+              "name": {
+                "value": "cuánto falta para el año nuevo"
+              }
+            },
+            {
+              "name": {
+                "value": "qué es un agujero negro"
+              }
+            },
+            {
+              "name": {
+                "value": "en qué año llegó el hombre a la luna"
+              }
+            },
+            {
+              "name": {
+                "value": "dame ideas para un regalo de cumpleaños"
+              }
+            },
+            {
+              "name": {
+                "value": "cómo saco una mancha de vino"
+              }
+            },
+            {
+              "name": {
+                "value": "cada cuánto hay que regar un cactus"
+              }
+            },
+            {
+              "name": {
+                "value": "cómo cuido una planta de interior"
+              }
+            },
+            {
+              "name": {
+                "value": "qué debería comer para la cena"
+              }
+            },
+            {
+              "name": {
+                "value": "cómo puedo dormir mejor"
+              }
+            },
+            {
+              "name": {
+                "value": "qué ejercicios puedo hacer en la casa"
+              }
+            },
+            {
+              "name": {
+                "value": "cuál es la mejor hora para tomar sol"
+              }
+            },
+            {
+              "name": {
+                "value": "cuánto pesa una ballena azul"
+              }
+            },
+            {
+              "name": {
+                "value": "por qué los gatos ronronean"
+              }
+            },
+            {
+              "name": {
+                "value": "qué música me recomiendas para concentrarme"
+              }
+            },
+            {
+              "name": {
+                "value": "cuál es el animal más rápido del mundo"
+              }
+            },
+            {
+              "name": {
+                "value": "cómo se llama el presidente de chile"
+              }
+            },
+            {
+              "name": {
+                "value": "qué es la fotosíntesis"
+              }
+            },
+            {
+              "name": {
+                "value": "cómo se calcula el área de un círculo"
+              }
+            },
+            {
+              "name": {
+                "value": "cuál es la fórmula del agua"
+              }
+            },
+            {
+              "name": {
+                "value": "qué pasó hoy en la historia"
+              }
+            },
+            {
+              "name": {
+                "value": "cuéntame una historia corta para dormir"
+              }
+            },
+            {
+              "name": {
+                "value": "inventa un poema sobre el mar"
+              }
+            },
+            {
+              "name": {
+                "value": "cómo se juega al ajedrez"
+              }
+            },
+            {
+              "name": {
+                "value": "quién inventó la ampolleta"
+              }
+            },
+            {
+              "name": {
+                "value": "qué idioma se habla en brasil"
+              }
+            },
+            {
+              "name": {
+                "value": "cuántos días tiene un año bisiesto"
+              }
+            },
+            {
+              "name": {
+                "value": "pon la luz del living más tenue"
+              }
+            },
+            {
+              "name": {
+                "value": "sube el brillo de la luz de la cocina"
+              }
+            },
+            {
+              "name": {
+                "value": "apaga la luz del living y enciende la de la cocina"
+              }
+            },
+            {
+              "name": {
+                "value": "enciende todas las luces del primer piso"
+              }
+            },
+            {
+              "name": {
+                "value": "cómo estuvo la generación solar hoy"
+              }
+            },
+            {
+              "name": {
+                "value": "cuánto consumió la casa hoy"
+              }
+            },
+            {
+              "name": {
+                "value": "está cargando la batería"
+              }
+            },
+            {
+              "name": {
+                "value": "qué es mejor una tetera eléctrica o a gas"
+              }
+            },
+            {
+              "name": {
+                "value": "cuántos litros tiene un galón"
+              }
+            },
+            {
+              "name": {
+                "value": "cuánto es un pie en centímetros"
+              }
+            },
+            {
+              "name": {
+                "value": "cuál es la montaña más alta de américa"
+              }
+            },
+            {
+              "name": {
+                "value": "dónde queda nueva zelanda"
+              }
+            },
+            {
+              "name": {
+                "value": "qué hora es en tokio"
+              }
+            },
+            {
+              "name": {
+                "value": "cuánto dura un partido de fútbol"
+              }
+            },
+            {
+              "name": {
+                "value": "cuáles son los síntomas de la gripe"
+              }
+            },
+            {
+              "name": {
+                "value": "qué vitaminas tiene la naranja"
+              }
+            },
+            {
+              "name": {
+                "value": "cómo hago un café de grano"
+              }
+            },
+            {
+              "name": {
+                "value": "otra pregunta"
+              }
+            },
+            {
+              "name": {
+                "value": "repite eso"
+              }
+            },
+            {
+              "name": {
+                "value": "no entendí"
+              }
+            },
+            {
+              "name": {
+                "value": "más despacio"
+              }
+            },
+            {
+              "name": {
+                "value": "explícalo más simple"
+              }
+            },
+            {
+              "name": {
+                "value": "pon cowboy bebop en youtube"
+              }
+            },
+            {
+              "name": {
+                "value": "busca cowboy bebop en youtube"
+              }
+            },
+            {
+              "name": {
+                "value": "pon en la tele un video de trigun"
+              }
+            },
+            {
+              "name": {
+                "value": "pon un video de trigun en la tele"
+              }
+            },
+            {
+              "name": {
+                "value": "reproduce un video de trigun en la tele"
+              }
+            },
+            {
+              "name": {
+                "value": "pon un video de cowboy bebop en la tele"
+              }
+            },
+            {
+              "name": {
+                "value": "dile a tsukumo que ponga un video de trigun en la tele"
+              }
+            },
+            {
+              "name": {
+                "value": "a tsukumo que ponga un video de cowboy bebop en la tele"
+              }
+            },
+            {
+              "name": {
+                "value": "ponga un video de trigun en la tele"
+              }
+            },
+            {
+              "name": {
+                "value": "pon un video de trigun en youtube"
+              }
+            },
+            {
+              "name": {
+                "value": "reproduce un video de cowboy bebop en la tele"
+              }
+            },
+            {
+              "name": {
+                "value": "busca un video de trigun en youtube"
+              }
+            },
+            {
+              "name": {
+                "value": "pon un video de dragon ball z en la tele"
+              }
+            },
+            {
+              "name": {
+                "value": "pon un video de dragon ball super en la tele"
+              }
+            },
+            {
+              "name": {
+                "value": "dile a tsukumo que ponga un video de dragon ball en la tele"
+              }
+            }
+          ]
+        }
+      ]
+    }
+  }
+}

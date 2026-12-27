@@ -1,0 +1,41 @@
+{
+  "metodo": "GET",
+  "ruta": "/v1/live/events",
+  "casos": [
+    {
+      "nombre": "voz",
+      "estado": 200,
+      "sse": "event: voice\ndata: {\"type\":\"voice\",\"provider\":\"gemini\",\"dialect\":\"gemini\",\"idioma\":\"es\"}\n\n"
+    },
+    {
+      "nombre": "latido",
+      "estado": 200,
+      "sse": ": heartbeat\n\n"
+    },
+    {
+      "nombre": "cierre",
+      "estado": 200,
+      "sse": "event: close\ndata: {\"type\":\"close\"}\n\n"
+    },
+    {
+      "nombre": "revocado",
+      "estado": 200,
+      "sse": "event: close\ndata: {\"type\":\"close\",\"reason\":\"revoked\"}\n\n"
+    },
+    {
+      "nombre": "vencido",
+      "estado": 200,
+      "sse": "event: close\ndata: {\"type\":\"close\",\"reason\":\"expired\"}\n\n"
+    },
+    {
+      "nombre": "detenido",
+      "estado": 200,
+      "sse": "event: close\ndata: {\"type\":\"close\",\"reason\":\"core_stopped\"}\n\n"
+    },
+    {
+      "nombre": "sin_registro",
+      "estado": 401,
+      "texto": "unauthorized\n"
+    }
+  ]
+}

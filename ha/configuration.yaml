@@ -1,0 +1,59 @@
+# Configuracion base de Home Assistant 2026.12.1 para la PoC local de Jarvis.
+# Instancia limpia y temporal en el Mac; sin secretos ni ajustes de proxy HTTP.
+
+default_config:
+
+frontend:
+  themes: !include_dir_merge_named themes
+
+automation: !include automations.yaml
+script: !include scripts.yaml
+scene: !include scenes.yaml
+
+homeassistant:
+  name: Jarvis PoC
+  # country, time_zone y currency son un ejemplo: pon los tuyos.
+  country: CL
+  language: es
+  time_zone: America/Santiago
+  unit_system: metric
+  currency: CLP
+  packages: !include_dir_named packages
+
+# Controles de privacidad:
+# Evita almacenar el texto de los eventos de voz de alexa_devices en la base y el logbook
+# (incluye sufijos en espanol e ingles porque con language: es HA genera *_evento_de_voz),
+# y excluye call_service en recorder para no persistir transcripciones ni respuestas habladas.
+recorder:
+  exclude:
+    entities:
+      # La memoria y los scripts que la escriben no deben quedar en la base.
+      - sensor.asistente_memoria
+      - script.asistente_recordar
+      - script.asistente_olvidar
+      - script.asistente_olvidar_exacta
+    entity_globs:
+      - event.*_evento_de_voz
+      - event.*_voice_event
+    event_types:
+      - call_service
+
+logbook:
+  exclude:
+    entities:
+      # Evita que las notas de la memoria aparezcan en el logbook.
+      - sensor.asistente_memoria
+      - script.asistente_recordar
+      - script.asistente_olvidar
+      - script.asistente_olvidar_exacta
+    entity_globs:
+      - event.*_evento_de_voz
+      - event.*_voice_event
+
+# Grupo de notificaciones para script.asistente_aviso (docs/alexa-8s.md §8).
+# En la PoC reenvia a persistent_notification; en produccion apunta al servicio mobile_app del telefono.
+notify:
+  - platform: group
+    name: asistente_aviso
+    services:
+      - action: persistent_notification

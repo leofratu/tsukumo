@@ -1,0 +1,186 @@
+# Volumen del televisor con verificacion y reintentos para Asistente (PoC HA 2026.12.1).
+# Ver ha/README.md. No contiene secretos ni nombres reales de dispositivos.
+
+script:
+  asistente_volumen:
+    alias: "Asistente: ajustar volumen del televisor"
+    description: >-
+      Ajusta el volumen de un reproductor de media y verifica el resultado leyendo el
+      nivel real. Usa nivel para un valor absoluto de 0 a 100 (por ejemplo, «volumen 6»
+      se pasa como 6) o cambio para un ajuste relativo en puntos (por ejemplo, -10 para
+      «bájale un poco»). Espera hasta 8 s a que el equipo este encendido y publique el
+      nivel, calcula el objetivo recien entonces, reintenta hasta 3 veces y solo
+      responde listo si el nivel leido coincide con el objetivo.
+    mode: queued
+    max: 4
+    trace:
+      stored_traces: 0
+    fields:
+      entidad:
+        name: Entidad
+        description: "Reproductor de media del televisor: su entity_id o su nombre (por ejemplo «TV sala»)."
+        required: true
+        selector:
+          entity:
+            domain: media_player
+      nivel:
+        name: Nivel
+        description: "Volumen absoluto de 0 a 100 que dijo el usuario («volumen 6» se pasa como 6). Tiene prioridad sobre cambio."
+        required: false
+        selector:
+          number:
+            min: 0
+            max: 100
+            step: 1
+            unit_of_measurement: "%"
+            mode: box
+      cambio:
+        name: Cambio
+        description: "Cambio relativo en puntos de 0 a 100 (por ejemplo -10 para bajar un poco, 10 para subir). Si no se indica ni nivel ni cambio, se usa -10."
+        required: false
+        selector:
+          number:
+            min: -100
+            max: 100
+            step: 1
+            unit_of_measurement: puntos
+            mode: box
+    sequence:
+      - variables:
+          # Resuelve nombre o entity_id a un media_player real una sola vez.
+          entidad_tv: >-
+            {%- set ns = namespace(r='', exact='', part=[], web=[]) -%}
+            {%- if entidad is defined and entidad is string -%}
+              {%- set e = entidad | trim -%}
+              {%- set v = e | lower -%}
+              {%- set ns.r = e -%}
+              {%- if v != '' -%}
+                {%- set mps = states.media_player | list -%}
+                {%- set ids = mps | map(attribute='entity_id') | list -%}
+                {%- if v in ids -%}
+                  {%- set ns.r = v -%}
+                {%- else -%}
+                  {%- for s in mps -%}
+                    {%- set n = (s.name | string | trim | lower) -%}
+                    {%- if n == v -%}{%- set ns.exact = s.entity_id -%}{%- endif -%}
+                    {%- if n != '' and (v in n or n in v) -%}
+                      {%- set ns.part = ns.part + [s.entity_id] -%}
+                    {%- endif -%}
+                  {%- endfor -%}
+                  {%- if ns.exact -%}
+                    {%- set ns.r = ns.exact -%}
+                  {%- elif ns.part | length == 1 -%}
+                    {%- set ns.r = ns.part[0] -%}
+                  {%- else -%}
+                    {%- for w in integration_entities('webostv') -%}
+                      {%- if w is string and w.startswith('media_player.') -%}
+                        {%- set ns.web = ns.web + [w] -%}
+                      {%- endif -%}
+                    {%- endfor -%}
+                    {%- if ns.web | length == 1 -%}{%- set ns.r = ns.web[0] -%}{%- endif -%}
+                  {%- endif -%}
+                {%- endif -%}
+              {%- endif -%}
+            {%- endif -%}
+            {{- ns.r -}}
+      # Espera acotada (maximo 8 s) a que el televisor encienda Y publique el nivel.
+      # En HA 2026.12.1 webostv pasa a `on` en cuanto el televisor reporta energia,
+      # pero volume_level sigue en None hasta que llega la actualizacion de audio.
+      - wait_template: >-
+          {% set v = state_attr(entidad_tv, 'volume_level') %}
+          {{ states(entidad_tv) not in ['off', 'unavailable', 'unknown', 'standby'] and is_number(v) }}
+        timeout: "00:00:08"
+        continue_on_timeout: true
+      # El objetivo se calcula despues de la espera: con el equipo apagado
+      # volume_level no es legible y un cambio relativo no debe asumir 0.
+      - variables:
+          encendido: >-
+            {{ states(entidad_tv) not in ['off', 'unavailable', 'unknown', 'standby'] }}
+          entrada_invalida: >-
+            {{ (nivel is defined and nivel is not none and (nivel is boolean or not is_number(nivel)))
+               or (cambio is defined and cambio is not none and (cambio is boolean or not is_number(cambio))) }}
+          nivel_leido: >-
+            {% set v = state_attr(entidad_tv, 'volume_level') %}
+            {{ (v | float * 100) | round(0) | int if is_number(v) else none }}
+          cambio_efectivo: >-
+            {% if cambio is defined and cambio is not none and cambio is not boolean and is_number(cambio) %}
+              {{ (cambio | float) | round(0) | int }}
+            {% else %}
+              -10
+            {% endif %}
+          objetivo: >-
+            {% if entrada_invalida %}
+              {{ none }}
+            {% elif nivel is defined and nivel is not none and nivel is not boolean and is_number(nivel) %}
+              {{ [[nivel | float | round(0) | int, 0] | max, 100] | min }}
+            {% elif is_number(nivel_leido) %}
+              {{ [[nivel_leido + cambio_efectivo, 0] | max, 100] | min }}
+            {% else %}
+              {{ none }}
+            {% endif %}
+          intentos: 0
+          listo: false
+      - if:
+          - condition: template
+            value_template: "{{ not entrada_invalida and encendido and is_number(objetivo) }}"
+        then:
+          # Hasta 3 intentos; se detiene en cuanto el nivel leido coincide.
+          - repeat:
+              while:
+                - condition: template
+                  value_template: "{{ not listo and intentos < 3 }}"
+              sequence:
+                - variables:
+                    actual: >-
+                      {% set v = state_attr(entidad_tv, 'volume_level') %}
+                      {{ (v | float * 100) | round(0) | int if is_number(v) else none }}
+                - if:
+                    - condition: template
+                      value_template: "{{ is_number(actual) and actual == objetivo }}"
+                  then:
+                    - variables:
+                        listo: true
+                  else:
+                    - variables:
+                        intentos: "{{ intentos + 1 }}"
+                    # continue_on_error: si el servicio falla (por ejemplo, el equipo aun
+                    # no acepta ordenes), el bucle sigue y la siguiente lectura decide.
+                    - action: media_player.volume_set
+                      continue_on_error: true
+                      target:
+                        entity_id: "{{ entidad_tv }}"
+                      data:
+                        volume_level: "{{ (objetivo / 100) | float }}"
+                    # Espera acotada (2 s) a que webOS reporte el nivel nuevo; si no
+                    # llega, el siguiente intento vuelve a leer y, si hace falta, reintenta.
+                    - wait_template: >-
+                        {% set v = state_attr(entidad_tv, 'volume_level') %}
+                        {{ is_number(v) and ((v | float * 100) | round(0) | int) == objetivo }}
+                      timeout: "00:00:02"
+                      continue_on_timeout: true
+        else:
+          - variables:
+              listo: false
+      # La lectura final es la unica fuente de verdad del desenlace; el estado de
+      # encendido se vuelve a evaluar aqui por si el televisor se apago mientras tanto.
+      - variables:
+          encendido_final: >-
+            {{ states(entidad_tv) not in ['off', 'unavailable', 'unknown', 'standby'] }}
+          lectura: >-
+            {% set v = state_attr(entidad_tv, 'volume_level') %}
+            {{ (v | float * 100) | round(0) | int if is_number(v) else none }}
+          respuesta: >-
+            {% set ok = encendido_final and not entrada_invalida and is_number(objetivo) and is_number(lectura) and lectura == objetivo %}
+            {% set motivo = 'ok' if ok else (
+                 'entrada_invalida' if entrada_invalida else (
+                 'apagado' if not encendido_final else (
+                 'sin_lectura' if not is_number(lectura) or not is_number(objetivo) else 'no_coincide'))) %}
+            {{ {
+                 'resultado': 'listo' if ok else 'fallo',
+                 'nivel': lectura,
+                 'objetivo': objetivo,
+                 'intentos': intentos,
+                 'motivo': motivo
+               } }}
+      - stop: "Volumen verificado"
+        response_variable: respuesta

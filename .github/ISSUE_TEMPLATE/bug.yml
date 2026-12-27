@@ -1,0 +1,72 @@
+name: Bug report
+description: Report something that is broken or behaves unexpectedly
+title: "bug: "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting. Do not include personal data: no transcripts, recordings, tokens, keys,
+        real addresses, home names or live configuration. Use made-up values such as `127.0.0.1`,
+        `192.0.2.0/24` and fake keys.
+
+        For security vulnerabilities, do not open an issue: use
+        [GitHub private vulnerability reporting](https://github.com/pablojacobi/tsukumo/security/advisories/new).
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened
+      description: What did you do, what did you expect, and what happened instead?
+    validations:
+      required: true
+  - type: textarea
+    id: reproduce
+    attributes:
+      label: Steps to reproduce
+      description: Include the commands or phrases, with personal data replaced by examples.
+      placeholder: |
+        1. ...
+        2. ...
+        3. ...
+    validations:
+      required: true
+  - type: dropdown
+    id: part
+    attributes:
+      label: Part
+      options:
+        - Core
+        - Android app
+        - Bridge (host/puente)
+        - Home Assistant packages
+        - Alexa skill
+        - Wake-word training
+        - Docs or scripts
+        - Not sure
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Version or commit
+      placeholder: "0.0.1 or a git SHA"
+  - type: textarea
+    id: environment
+    attributes:
+      label: Environment
+      description: OS, Python/uv version, Android version and device architecture, Home Assistant version. No serial numbers or personal hosts.
+  - type: textarea
+    id: logs
+    attributes:
+      label: Relevant output
+      description: Redact keys, tokens, personal data and paths. Do not paste transcripts.
+      render: text
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Before submitting
+      options:
+        - label: I removed personal data, keys and tokens from this report.
+          required: true
+        - label: This is not a security vulnerability (those go through private reporting).
+          required: true

@@ -1,0 +1,30 @@
+{
+  "metodo": "POST",
+  "ruta": "/v1/puente/tomar",
+  "casos": [
+    {
+      "nombre": "hay_encargo",
+      "estado": 200,
+      "respuesta": {"id": "0a1b2c3d", "texto": "resume el informe de ejemplo", "intento": 1, "creado": 1700000000.5, "idioma": "es"}
+    },
+    {
+      "nombre": "nada_pendiente",
+      "estado": 204
+    },
+    {
+      "nombre": "sin_registro",
+      "estado": 401,
+      "texto": "unauthorized\n"
+    },
+    {
+      "nombre": "apagado",
+      "estado": 404,
+      "texto": "404: Not Found"
+    },
+    {
+      "nombre": "archivo_ilegible",
+      "estado": 503,
+      "respuesta": {"error": "encargos_ilegibles"}
+    }
+  ]
+}

@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="18 18 72 72">
+  <g id="fondo"><circle cx="54" cy="54" r="36" fill="#232B5C"/></g>
+  <g id="tapas"><rect x="45" y="25.5" width="18" height="6.5" rx="2.4" fill="#E2543A"/><rect x="45" y="77" width="18" height="6.5" rx="2.4" fill="#E2543A"/></g>
+  <g id="cuerpo"><path d="M45 31H63C71.5 36 75.5 45 75.5 54.5S71.5 73 63 78H45C36.5 73 32.5 64 32.5 54.5S36.5 36 45 31Z" fill="#FFC659"/></g>
+  <g id="pliegues"><path d="M37.5 41Q54 45.5 70.5 41M37.5 68Q54 72.5 70.5 68" stroke="#E9A030" stroke-width="2.5" fill="none" stroke-linecap="round"/></g>
+  <g id="cara"><ellipse cx="46" cy="54.5" rx="4.4" ry="6.6" fill="#232B5C"/><ellipse cx="62" cy="54.5" rx="4.4" ry="6.6" fill="#232B5C"/></g>
+</svg>

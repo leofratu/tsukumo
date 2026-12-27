@@ -1,0 +1,16 @@
+{
+  "metodo": "GET",
+  "ruta": "/v1/health",
+  "casos": [
+    {
+      "nombre": "sano",
+      "estado": 200,
+      "respuesta": {"ok": true, "version": "0.0.0"}
+    },
+    {
+      "nombre": "registrado",
+      "estado": 200,
+      "respuesta": {"ok": true, "version": "0.0.0", "provider": "gemini", "dialect": "gemini", "idioma": "es", "openai": "missing", "gemini": "configured", "home_assistant": "configured"}
+    }
+  ]
+}

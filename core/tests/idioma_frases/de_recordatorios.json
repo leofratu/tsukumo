@@ -1,0 +1,19 @@
+[
+ "dia tiene que ser hoy, mañana, pasado_mañana o un día de la semana",
+ "dia no se usa con en_minutos",
+ "ambigua tiene que ser un booleano",
+ "en_minutos no se mezcla con hora, fecha ni repetición",
+ "en_minutos tiene que estar entre 1 y 525600",
+ "hace falta en_minutos o una hora",
+ "dia no se usa junto a fecha",
+ "dia no se usa con repetición",
+ "con repetición no se usa fecha",
+ "ambigua tiene que ser un booleano",
+ "no existe ese recordatorio",
+ "hace falta el id, el texto o la hora",
+ "no encontré ese recordatorio",
+ "no hay nada a las 09:00",
+ "no hay nada a las 09:00; hay: alarma «pan» a las 18:30",
+ "No hay nada a las 09:00; hay: alarma «pan» a las 18:30.",
+ "hace falta en_minutos o una hora."
+]

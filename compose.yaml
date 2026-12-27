@@ -1,0 +1,34 @@
+# Core solo; Home Assistant se instala aparte (ver ha/README.md).
+#
+# `network_mode: host` es para Linux: Core necesita el loopback del host para
+# hablar con Home Assistant (127.0.0.1:8123) y publica su puerto en la LAN. En
+# macOS o Windows el modo host no se comporta igual: conviene correr Core sin
+# Docker (ver core/README.md).
+services:
+  core:
+    build:
+      context: ./core
+      args:
+        CORE_UID: ${CORE_UID:-10001}
+        CORE_GID: ${CORE_GID:-10001}
+    entrypoint: ["nucleo", "--config", "${HOME}/.config/nucleo/config.toml"]
+    network_mode: host
+    restart: unless-stopped
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    environment:
+      HOME: ${HOME}
+    volumes:
+      - ${HOME}/.config/nucleo:${HOME}/.config/nucleo:ro
+      - ${HOME}/.local/share/nucleo:${HOME}/.local/share/nucleo
+    healthcheck:
+      test: ["CMD-SHELL", "nucleo --health --config \"$${HOME}/.config/nucleo/config.toml\""]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 20s

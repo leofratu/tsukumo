@@ -1,0 +1,7 @@
+{
+  "domain": "echo",
+  "name": "Echo Speaker Stub",
+  "version": "1.0.0",
+  "documentation": "https://example.invalid/echo-stub",
+  "requirements": []
+}

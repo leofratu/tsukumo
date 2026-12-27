@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="subtitle">Local “Hey Jarvis” detection on the device</string>
+    <string name="notification_text">“Hey Jarvis” detector running</string>
+    <string name="notification_channel_name">“Hey Jarvis” listening</string>
+    <string name="dev_webrtc_toggle">Send a WebRTC offer when “Hey Jarvis” is detected</string>
+    <string name="howto">1. Grant microphone permission.\n2. Tap the button to choose it as the default assistant and confirm it on the system screen.\n3. Tap “Allow running without battery optimization” and accept.\n4. Tap “Start listening”.\n5. Lock the screen and say “Hey Jarvis” ten times.\n6. The assistant gesture opens a local screen, without network.\n7. After a restart or an app update, listening resumes by itself if it was requested. If Android denies it before unlocking, unlock once or tap the notification.</string>
+</resources>

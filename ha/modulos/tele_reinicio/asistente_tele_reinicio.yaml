@@ -1,0 +1,121 @@
+# Reinicio verificado del televisor, migrado de los scripts de produccion.
+# Conserva el id script.tele_reiniciar (nombre de herramienta que ya usa el
+# agente) y su comportamiento: apagar, esperar a que quede apagada, 8 s,
+# encender con reintentos acotados y devolver si quedo prendida.
+#
+# La entidad del televisor se resuelve como en asistente_tele.yaml: acepta el
+# entity_id o el nombre y, si no se indica, cae al unico media_player de
+# webostv. Asi no hay nombres reales de dispositivos en el repositorio.
+
+script:
+  tele_reiniciar:
+    alias: "Tele - reiniciar"
+    description: >-
+      Reinicia la tele LG: la apaga, espera a que quede apagada y la vuelve a
+      prender por red, verificando que prendio. Usalo cuando pidan reiniciar la
+      tele. Devuelve el resultado real (prendida o no).
+    mode: single
+    icon: mdi:television-classic
+    fields:
+      entidad:
+        name: Televisor
+        description: "Televisor a reiniciar: su entity_id de media_player o su nombre. Si se omite y hay un solo webostv, se usa ese."
+        required: false
+        selector:
+          entity:
+            domain: media_player
+            integration: webostv
+    sequence:
+      - variables:
+          # Misma resolucion nombre o entity_id que asistente_tele.yaml.
+          entidad_tv: >-
+            {%- set ns = namespace(r='', exact='', part=[], web=[]) -%}
+            {%- if entidad is defined and entidad is string -%}
+              {%- set e = entidad | trim -%}
+              {%- set v = e | lower -%}
+              {%- set ns.r = e -%}
+              {%- if v != '' -%}
+                {%- set mps = states.media_player | list -%}
+                {%- set ids = mps | map(attribute='entity_id') | list -%}
+                {%- if v in ids -%}
+                  {%- set ns.r = v -%}
+                {%- else -%}
+                  {%- for s in mps -%}
+                    {%- set n = (s.name | string | trim | lower) -%}
+                    {%- if n == v -%}{%- set ns.exact = s.entity_id -%}{%- endif -%}
+                    {%- if n != '' and (v in n or n in v) -%}
+                      {%- set ns.part = ns.part + [s.entity_id] -%}
+                    {%- endif -%}
+                  {%- endfor -%}
+                  {%- if ns.exact -%}
+                    {%- set ns.r = ns.exact -%}
+                  {%- elif ns.part | length == 1 -%}
+                    {%- set ns.r = ns.part[0] -%}
+                  {%- else -%}
+                    {%- for w in integration_entities('webostv') -%}
+                      {%- if w is string and w.startswith('media_player.') -%}
+                        {%- set ns.web = ns.web + [w] -%}
+                      {%- endif -%}
+                    {%- endfor -%}
+                    {%- if ns.web | length == 1 -%}{%- set ns.r = ns.web[0] -%}{%- endif -%}
+                  {%- endif -%}
+                {%- endif -%}
+              {%- endif -%}
+            {%- endif -%}
+            {{- ns.r -}}
+          resultado:
+            prendida: false
+      - choose:
+          - conditions:
+              - condition: template
+                value_template: >-
+                  {{ entidad_tv is not string
+                     or not entidad_tv.startswith('media_player.')
+                     or states(entidad_tv) in ['unknown', 'unavailable'] }}
+            sequence:
+              - stop: "Televisor no disponible"
+                response_variable: resultado
+          - conditions:
+              - condition: template
+                value_template: "{{ entidad_tv not in integration_entities('webostv') }}"
+            sequence:
+              - stop: "La entidad no es un televisor webOS"
+                response_variable: resultado
+      - if:
+          - condition: template
+            value_template: "{{ is_state(entidad_tv, 'on') }}"
+        then:
+          - action: media_player.turn_off
+            target:
+              entity_id: "{{ entidad_tv }}"
+          - wait_template: "{{ not is_state(entidad_tv, 'on') }}"
+            timeout: "00:00:20"
+      - delay:
+          seconds: 8
+      - repeat:
+          sequence:
+            # Tras reiniciar HA webOS puede rechazar turn_on hasta que cargan
+            # las automatizaciones: reintenta acotado sin mirar
+            # supported_features. 15 intentos de 4 s y una espera final de
+            # 8 s (unos 68 s), por debajo de los 70 s del bucle anterior
+            # (2 x 10 s de TURN_ON y 2 x 25 s de estado).
+            - action: media_player.turn_on
+              target:
+                entity_id: "{{ entidad_tv }}"
+              continue_on_error: true
+            - wait_template: "{{ is_state(entidad_tv, 'on') }}"
+              timeout: "00:00:04"
+              continue_on_timeout: true
+          until:
+            - condition: template
+              value_template: "{{ is_state(entidad_tv, 'on') or repeat.index >= 15 }}"
+      # El bucle (60 s) quedo corto frente a los 70 s anteriores. webOS marca
+      # on cuando su coordinador reconecta, cada 10 s.
+      - wait_template: "{{ is_state(entidad_tv, 'on') }}"
+        timeout: "00:00:08"
+        continue_on_timeout: true
+      - variables:
+          resultado:
+            prendida: "{{ is_state(entidad_tv, 'on') }}"
+      - stop: "Listo"
+        response_variable: resultado

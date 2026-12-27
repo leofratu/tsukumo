@@ -1,0 +1,39 @@
+{
+  "metodo": "POST",
+  "ruta": "/v1/live/session/{sesion}/renew",
+  "parametros": {"sesion": "sesion-de-ejemplo"},
+  "peticion": {},
+  "casos": [
+    {
+      "nombre": "extiende",
+      "estado": 200,
+      "respuesta": {"max_seconds": 240}
+    },
+    {
+      "nombre": "sin_registro",
+      "estado": 401,
+      "texto": "unauthorized\n"
+    },
+    {
+      "nombre": "sesion_desconocida",
+      "parametros": {"sesion": "sesion-ajena"},
+      "estado": 404,
+      "respuesta": {"error": "not_found"}
+    },
+    {
+      "nombre": "sesion_vencida",
+      "estado": 409,
+      "respuesta": {"error": "expired"}
+    },
+    {
+      "nombre": "sesion_vencida_retirada",
+      "estado": 404,
+      "respuesta": {"error": "not_found"}
+    },
+    {
+      "nombre": "sin_presupuesto",
+      "estado": 402,
+      "respuesta": {"error": "budget"}
+    }
+  ]
+}

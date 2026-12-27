@@ -1,0 +1,36 @@
+# Copia este archivo a ~/.config/tsukumo-puente/config.toml (0600) y ajusta las rutas.
+# No pongas el token aquí: va en su propio archivo, con permisos 0600.
+
+[core]
+# El Mac llega a Core por un túnel ssh a 127.0.0.1 (ver launchd/com.tsukumo.tunel.plist).
+# Puede ser cualquier host: solo se valida el pin, no el nombre del certificado.
+url = "https://127.0.0.1:8443"
+# El pin lo imprime Core al arrancar: pin=sha256/...
+pin = "sha256/REEMPLAZA_ESTE_PIN_POR_EL_QUE_IMPRIME_CORE="
+token_file = "/Users/tu-usuario/.config/tsukumo-puente/puente-token"
+
+[orca]
+# Ruta absoluta al ejecutable real: los LaunchAgents no heredan el PATH de la terminal.
+# No uses el enlace de /usr/local/bin/orca: con un PATH mínimo y sin variables de
+# Orca, ese enlace puede fallar al resolver Orca.app. Comprueba la ruta con
+# entorno limpio, sin variables de Orca:
+# env -i HOME="$HOME" PATH=/usr/bin:/bin:/usr/sbin:/sbin \
+#   /Applications/Orca.app/Contents/Resources/bin/orca status --json
+binary = "/Applications/Orca.app/Contents/Resources/bin/orca"
+# Tiene que ser la raíz de la carpeta registrada en Orca (el proyecto de carpeta
+# de encargos), no una copia de trabajo ni otra ruta.
+worktree = "/Users/tu-usuario/proyectos/mi-repo"
+agent = "claude"
+surface = "chat"
+
+[puente]
+state_dir = "/Users/tu-usuario/Library/Application Support/tsukumo-puente"
+interval_seconds = 15
+launch_timeout_seconds = 120
+# Plazo corto para preguntar a Orca su estado antes de cada toma.
+health_timeout_seconds = 5
+# Inactividad (en segundos) antes de cerrar el chat de un encargo listo o cancelado.
+# Por defecto son 10 minutos; si el dueño sigue escribiendo, el plazo vuelve a contar.
+close_idle_seconds = 600
+# Plazo corto propio para cada cierre (no usa launch_timeout_seconds).
+close_timeout_seconds = 10

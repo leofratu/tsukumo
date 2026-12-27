@@ -1,0 +1,14 @@
+*.env
+secrets*
+!secrets.example.yaml
+backups/
+*.tgz
+*.db*
+logs/
+__pycache__/
+*.pyc
+.coverage
+android/.kotlin/
+*.jks
+*.keystore
+*.idsig

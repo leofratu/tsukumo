@@ -1,0 +1,118 @@
+# Configuración de ejemplo para skill-voz.
+# Copia este archivo a una ruta local y completa los placeholders.
+# No guardes secretos en este archivo; el token de HA se lee desde token_file (modo 0600).
+
+[server]
+# Escucha únicamente en 127.0.0.1:<port>
+port = 8765
+# Única ruta POST aceptada; cualquier otra ruta o método responde 404.
+# El último segmento debe tener al menos 22 caracteres de [A-Za-z0-9_-].
+# Este placeholder falla la validación a propósito; genera un token propio con:
+#   python3 -c 'import secrets; print(secrets.token_urlsafe(24))'
+path = "/alexa/<PEGAR_TOKEN_GENERADO>"
+# Límite máximo del cuerpo HTTP en bytes (64 KiB por defecto).
+max_body_bytes = 65536
+
+[alexa]
+skill_id = "amzn1.ask.skill.00000000-0000-0000-0000-000000000000"
+intent_name = "AskIntent"
+slot_name = "query"
+timestamp_tolerance_seconds = 150
+
+[home_assistant]
+url = "http://127.0.0.1:8123"
+# Archivo con el token de larga duración de un usuario no administrador (chmod 600).
+token_file = "/run/secrets/ha_token"
+chat_agent_id = "conversation.asistente_chat"
+control_agent_id = "conversation.asistente_control"
+control_flag_entity = "input_boolean.asistente_control"
+language = "es"
+
+[limits]
+deadline_seconds = 6.5
+# Margen mínimo restante (segundos) para intentar llamar a HA; por debajo se omite la llamada.
+min_ha_timeout_seconds = 1.0
+# Tope de solicitudes HTTP concurrentes en vuelo (excedente responde 503 vacío).
+max_concurrent_requests = 16
+# Tope por minuto aplicado solo a solicitudes que pasaron la verificación de Alexa.
+rate_limit_per_minute = 30
+# Tope estricto por minuto para descargas salientes de certificados no cacheados.
+cert_fetch_rate_limit_per_minute = 10
+# Tiempo en segundos de caché negativa para URLs de certificado fallidas.
+cert_negative_cache_ttl_seconds = 60
+dedup_ttl_seconds = 600
+dedup_max_entries = 2048
+session_ttl_seconds = 600
+session_max_entries = 256
+# Cuánto se recuerda la conversación de un mismo Echo entre sesiones de Alexa (segundos).
+context_ttl_seconds = 300
+cert_fetch_timeout_seconds = 3.0
+cert_max_bytes = 65536
+cert_cache_ttl_seconds = 3600
+# Respaldo de ~8 s en Control: tiempo total en segundo plano (segundos, > deadline_seconds y <= 60).
+background_timeout_seconds = 25.0
+# Tope de llamadas Control en vuelo (primer plano o desacopladas; 1..4, el script en HA encola hasta 4).
+max_background_control_tasks = 4
+# Ventana de drenado al apagar el servicio antes de cancelar tareas de fondo (0..30 s).
+background_drain_seconds = 8.0
+# Timeout del disparo de script.asistente_aviso (0 < x <= 10 s).
+aviso_timeout_seconds = 5.0
+# Pre-chequeo local opcional con conversation.home_assistant antes del LLM en Control (ver README).
+local_precheck = false
+local_precheck_timeout_seconds = 1.0
+# Respuesta progresiva opcional (VoicePlayer.Speak) si HA tarda mas que este umbral.
+progressive_response = false
+progressive_after_seconds = 3.0
+
+[devices]
+# Tabla deviceId de Alexa -> nombre de área.
+# Solo los Echo listados aquí pueden usar Control (y únicamente si asistente_control = on).
+"amzn1.ask.device.00000000000000000000000000000001" = "living"
+"amzn1.ask.device.00000000000000000000000000000002" = "dormitorio"
+
+[youtube_tv]
+# Abre la app oficial de YouTube en el televisor. Apagado hasta completar esto.
+# El televisor reproduce y el sonido sale en el Echo que lo pidió, emparejado
+# una vez con la tele por Bluetooth. api_key_file es una clave de YouTube Data
+# API (solo búsqueda), chmod 600. Sin la sección o con enabled = false no se
+# lee la clave y todo funciona como si no estuviera.
+enabled = false
+tv_entity_id = "media_player.tv_sala"
+# Se pasa a script.asistente_tele_youtube como salida_sonido tras abrir la app.
+sound_output = "bt_soundbar"
+# Opcional: altavoz Bluetooth por defecto (un Echo con la integración Alexa
+# Media Player). Se pasan como altavoz y altavoz_fuente para que el altavoz se
+# conecte al televisor sin emparejar a mano. Van juntos o ninguno.
+# speaker_entity_id = "media_player.echo_sala"
+# speaker_bt_source = "TV Sala[Audio]"
+# Volumen mínimo del televisor en la salida nueva, de 0 a 1 (por defecto 0.2).
+# Solo sube el volumen; nunca lo baja.
+# min_volume = 0.2
+# Opcional: segundos entre abrir YouTube y pulsar ENTER en el selector de perfil
+# (entero de 0 a 20). Ausente = no se envía y el script no pulsa nada.
+# profile_wait = 0
+# Títulos favoritos: si el reconocimiento de voz entiende el nombre mal, se
+# corrige hacia el favorito parecido. Lista opcional de 0 a 200 textos de 1 a 60
+# caracteres (vacía permitida). Cada texto debe tener al menos una letra o
+# dígito; uno que solo tenga puntuación se rechaza con un error de
+# configuración.
+# favorites = ["Trivun", "Norte Estelar", "Planeta Azul", "Planeta Azul Z"]
+# api_key_file = "/run/secrets/youtube_api_key"
+#
+# Opcional: por área de [devices], el Echo que habla recibe el sonido del
+# televisor. Si el área no tiene fila, se usa speaker_entity_id/bt_source.
+# Un área que no está en [devices], una fila a medias o una entidad que no sea
+# media_player.<algo> dan error al arrancar. Cada Echo se empareja una vez con
+# la tele por Bluetooth. Con enabled = true, «vuelve el sonido a la tele», «que
+# suene en la tele» y «desconecta el parlante» usan el parlante de esa área para
+# devolver la salida a tv_speaker y desconectarlo del Bluetooth.
+# `names` es opcional: otros nombres con que se puede pedir ese parlante por voz
+# («conecta la tele al alexa del terraza»). El nombre del área ya vale. No repitas
+# un nombre entre parlantes.
+# [youtube_tv.speakers.sala]
+# entity_id = "media_player.echo_sala"
+# bt_source = "TV Sala[Audio]"
+# names = ["terraza", "comedor"]
+# [youtube_tv.speakers.dormitorio]
+# entity_id = "media_player.echo_dormitorio"
+# bt_source = "TV Sala[Audio]"

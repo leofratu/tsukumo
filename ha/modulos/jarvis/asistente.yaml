@@ -1,0 +1,312 @@
+# Paquete Asistente para la PoC de Home Assistant 2026.12.1 (docs/alexa-8s.md §8).
+# Contiene interruptores de control, contador y tope diarios, el script asistente_aviso
+# para avisos de Control en segundo plano y el borrador deshabilitado de la
+# automatizacion del modo pasivo. Las entidades ficticias de prueba viven en
+# asistente_pruebas.yaml, que produccion no instala.
+
+input_boolean:
+  # Interruptores maestros (apagados al iniciar HA)
+  asistente_pasivo:
+    name: Tsukumo modo pasivo
+    initial: false
+    icon: mdi:ear-hearing
+
+  asistente_control:
+    name: Tsukumo modo control
+    # Sin initial: mantiene su ultimo estado al reiniciar HA.
+    icon: mdi:home-assistant
+
+  # Ventana de gracia tras el arranque de HA (siempre apagado al iniciar; se enciende a los 60 s)
+  asistente_inicio_listo:
+    name: Tsukumo inicio listo
+    initial: false
+    icon: mdi:timer-check-outline
+
+counter:
+  asistente_hoy:
+    name: Tsukumo solicitudes hoy
+    initial: 0
+    step: 1
+    minimum: 0
+    restore: true
+    icon: mdi:counter
+
+input_number:
+  # Sin initial: para que el valor configurado en la UI persista entre reinicios.
+  # En una instancia nueva arranca cerrado en min (0); configurar una vez en la UI (p. ej. 100).
+  asistente_tope:
+    name: Tsukumo tope diario
+    min: 0
+    max: 500
+    step: 1
+    mode: box
+    icon: mdi:speedometer
+
+automation:
+  - id: asistente_reset_contador_diario
+    alias: "Asistente: reiniciar contador diario"
+    description: "Reinicia counter.asistente_hoy cada dia a las 00:00."
+    mode: single
+    triggers:
+      - trigger: time
+        at: "00:00:00"
+    actions:
+      - action: counter.reset
+        target:
+          entity_id: counter.asistente_hoy
+
+  - id: asistente_habilitar_tras_inicio
+    alias: "Asistente: ventana de gracia al iniciar HA"
+    description: >-
+      Mantiene bloqueado el modo pasivo durante los primeros 60 s tras el arranque
+      de Home Assistant antes de activar input_boolean.asistente_inicio_listo.
+    mode: restart
+    triggers:
+      - trigger: homeassistant
+        event: start
+    actions:
+      - delay:
+          seconds: 60
+      - action: input_boolean.turn_on
+        target:
+          entity_id: input_boolean.asistente_inicio_listo
+
+  # Borrador del modo pasivo.
+  # Permanece deshabilitado por defecto (initial_state: false) hasta completar la etapa 9a
+  # y reemplazar los placeholders y la regla de fallo.
+  - id: asistente_pasivo
+    alias: "Asistente: modo pasivo (borrador)"
+    description: >-
+      Escucha el evento de voz de un Echo via alexa_devices, consulta a Tsukumo Chat
+      (sin herramientas) y responde en el mismo Echo.
+    initial_state: false
+    mode: single
+    max_exceeded: silent
+    trace:
+      stored_traces: 0
+    # Las entidades del Echo vienen de secrets.yaml (ver secrets.example.yaml); el
+    # agente de chat se cambia aqui si su subentrada recibe otro entity_id.
+    # Con language: es, HA 2026.12.1 genera event.<echo>_evento_de_voz y notify.<echo>_hablar.
+    # Nota: conversation.asistente_control no se usa aqui (es exclusivo de jarvis-skill).
+    variables:
+      echo_voice_event_entity: &echo_voice_event !secret asistente_echo_evento_voz
+      echo_speak_entity: !secret asistente_echo_hablar
+      chat_agent_id: conversation.asistente_chat
+    triggers:
+      - trigger: state
+        entity_id: *echo_voice_event
+        not_from:
+          - "unknown"
+          - "unavailable"
+        not_to:
+          - "unknown"
+          - "unavailable"
+    conditions:
+      - condition: template
+        value_template: >-
+          {{ is_state('input_boolean.asistente_pasivo', 'on')
+             and is_state('input_boolean.asistente_inicio_listo', 'on') }}
+      - condition: template
+        value_template: >-
+          {{ trigger.from_state is not none
+             and trigger.to_state is not none
+             and trigger.from_state.state not in ['unknown', 'unavailable']
+             and trigger.to_state.state not in ['unknown', 'unavailable']
+             and trigger.from_state.state != trigger.to_state.state }}
+      # Nota: el estado de EventEntity es la hora de recepcion en HA (utcnow()), no la
+      # marca de tiempo del enunciado en Amazon. Los umbrales < 15 s y < 12 s acotan
+      # solo la latencia interna de HA y del modelo; la ventana de gracia al inicio y el
+      # descarte de (voice_command, voice_reply) repetidos mitigan reproducciones tras reinicio.
+      - condition: template
+        value_template: >-
+          {{ as_datetime(trigger.to_state.state) is not none
+             and (now() - as_datetime(trigger.to_state.state)).total_seconds() < 15 }}
+      - condition: template
+        value_template: >-
+          {{ not (
+               trigger.to_state.attributes.get('voice_command') == trigger.from_state.attributes.get('voice_command')
+               and trigger.to_state.attributes.get('voice_reply') == trigger.from_state.attributes.get('voice_reply')
+             ) }}
+      - condition: template
+        value_template: >-
+          {{ is_number(states('counter.asistente_hoy'))
+             and is_number(states('input_number.asistente_tope'))
+             and (states('counter.asistente_hoy') | int) < (states('input_number.asistente_tope') | int) }}
+      # Aislamiento de Asistente Chat: falla cerrado si la entidad no esta disponible o si
+      # tiene habilitada la capacidad CONTROL (bit 1 de supported_features).
+      - condition: template
+        value_template: >-
+          {{ states(chat_agent_id) not in ['unknown', 'unavailable']
+             and (state_attr(chat_agent_id, 'supported_features') | int(1) | bitwise_and(1)) == 0 }}
+      - condition: template
+        value_template: >-
+          {{ trigger.to_state.attributes.voice_command is string
+             and (trigger.to_state.attributes.voice_command | trim | length) > 0 }}
+      # TODO (etapa 9a): agregar la regla de fallo obtenida de los 30 ensayos guionados
+      # (por ejemplo, filtrar segun trigger.to_state.attributes.voice_reply e intent)
+      # para intervenir solo cuando Alexa no pudo responder.
+    actions:
+      - action: counter.increment
+        target:
+          entity_id: counter.asistente_hoy
+      - action: conversation.process
+        data:
+          agent_id: "{{ chat_agent_id }}"
+          language: es
+          text: "{{ trigger.to_state.attributes.voice_command }}"
+        response_variable: r
+      - if:
+          - condition: template
+            value_template: >-
+              {{ (now() - as_datetime(trigger.to_state.state)).total_seconds() < 12
+                 and r is mapping
+                 and r.get('response') is mapping
+                 and r.response.get('response_type') != 'error'
+                 and r.response.get('speech') is mapping
+                 and r.response.speech.get('plain') is mapping
+                 and r.response.speech.plain.get('speech') is string
+                 and (r.response.speech.plain.speech | trim | length) > 0 }}
+        then:
+          - action: notify.send_message
+            target:
+              entity_id: "{{ echo_speak_entity }}"
+            data:
+              message: "{{ r.response.speech.plain.speech }}"
+      - delay:
+          seconds: 15
+
+script:
+  asistente_aviso:
+    alias: "Asistente: aviso de resultado en segundo plano"
+    description: >-
+      Relee el estado actual de las entidades relevantes tras una llamada de Control
+      en segundo plano y envia un unico aviso por notify.asistente_aviso.
+    mode: queued
+    max: 4
+    trace:
+      stored_traces: 0
+    fields:
+      desenlace:
+        name: Desenlace
+        description: "Resultado de la llamada a HA: listo, error o timeout."
+        required: true
+        selector:
+          text:
+      objetivos:
+        name: Objetivos
+        description: "Lista de entity_id exitosos devueltos por HA (maximo 10)."
+        required: false
+        selector:
+          object:
+      fallidos:
+        name: Fallidos
+        description: "Lista de entity_id fallidos devueltos por HA (maximo 10)."
+        required: false
+        selector:
+          object:
+      texto:
+        name: Texto
+        description: "Respuesta acotada del agente (maximo 500 caracteres)."
+        required: false
+        selector:
+          text:
+      inicio:
+        name: Inicio
+        description: "Marca de tiempo ISO-8601 UTC del inicio de la llamada a HA."
+        required: false
+        selector:
+          text:
+    sequence:
+      - variables:
+          objetivos_limpios: >-
+            {%- set ns = namespace(items=[]) -%}
+            {%- if objetivos is defined and objetivos is iterable and objetivos is not string and objetivos is not mapping -%}
+              {%- for item in objetivos -%}
+                {%- if item is string and (item is match('^(?!.+__)(?!_)[a-z0-9_]+(?<!_)\\.(?!_)[a-z0-9_]+(?<!_)\\Z')) and item not in ns.items and (ns.items | length) < 10 -%}
+                  {%- set ns.items = ns.items + [item] -%}
+                {%- endif -%}
+              {%- endfor -%}
+            {%- endif -%}
+            {{ ns.items }}
+          fallidos_limpios: >-
+            {%- set ns = namespace(items=[]) -%}
+            {%- if fallidos is defined and fallidos is iterable and fallidos is not string and fallidos is not mapping -%}
+              {%- for item in fallidos -%}
+                {%- if item is string and (item is match('^(?!.+__)(?!_)[a-z0-9_]+(?<!_)\\.(?!_)[a-z0-9_]+(?<!_)\\Z')) and item not in ns.items and (ns.items | length) < 10 -%}
+                  {%- set ns.items = ns.items + [item] -%}
+                {%- endif -%}
+              {%- endfor -%}
+            {%- endif -%}
+            {{ ns.items }}
+      - action: notify.asistente_aviso
+        data:
+          title: "Tsukumo"
+          message: >-
+            {%- set desenlace_norm = desenlace | trim if (desenlace is defined and desenlace is string) else 'error' -%}
+            {%- set raw_texto = texto | trim if (texto is defined and texto is string) else '' -%}
+            {%- set texto_sano = raw_texto | regex_replace('\\{(?=[{%#])', '{ ') -%}
+            {%- set texto_limpio = (texto_sano[:499] | trim ~ '…') if (texto_sano | length > 500) else texto_sano -%}
+            {%- set inicio_dt = as_datetime(inicio) if (inicio is defined and inicio is string and (inicio | trim | length) > 0) else none -%}
+            {%- set inicio_valido = inicio_dt is not none and inicio_dt.tzinfo is not none -%}
+            {%- set dominios_accion = [
+                'light', 'switch', 'fan', 'cover', 'climate', 'media_player',
+                'lock', 'valve', 'humidifier', 'water_heater', 'vacuum', 'input_boolean'
+            ] -%}
+            {%- set ns_extras = namespace(items=[]) -%}
+            {%- if inicio_valido -%}
+              {%- for st in states -%}
+                {%- if st.domain in dominios_accion
+                    and st.entity_id not in fallidos_limpios
+                    and st.entity_id not in objetivos_limpios
+                    and st.last_changed is not none
+                    and st.last_changed >= inicio_dt
+                    and (ns_extras.items | length) < 10 -%}
+                  {%- set ns_extras.items = ns_extras.items + [st.entity_id] -%}
+                {%- endif -%}
+              {%- endfor -%}
+            {%- endif -%}
+            {%- set extras = ns_extras.items -%}
+            {%- set ns_ids = namespace(items=[]) -%}
+            {%- for item in fallidos_limpios + objetivos_limpios + extras -%}
+              {%- if item not in ns_ids.items and (ns_ids.items | length) < 10 -%}
+                {%- set ns_ids.items = ns_ids.items + [item] -%}
+              {%- endif -%}
+            {%- endfor -%}
+            {%- set todos = ns_ids.items -%}
+            {%- set ns = namespace(estados=[]) -%}
+            {%- for eid in todos -%}
+              {%- set st = states[eid] -%}
+              {%- set st_val = st.state if st is not none else 'unknown' -%}
+              {%- set nombre = (state_attr(eid, 'friendly_name') | default(eid, true) | string) | regex_replace('\\{(?=[{%#])', '{ ') -%}
+              {%- if st_val == 'unavailable' -%}
+                {%- set estado_txt = 'no disponible' -%}
+              {%- elif st_val == 'unknown' -%}
+                {%- set estado_txt = 'desconocido' -%}
+              {%- else -%}
+                {%- set estado_txt = (state_translated(eid) | default(st_val, true) | string) | regex_replace('\\{(?=[{%#])', '{ ') -%}
+              {%- endif -%}
+              {%- set ns.estados = ns.estados + [nombre ~ ': ' ~ estado_txt] -%}
+            {%- endfor -%}
+            {%- if (todos | length) == 0 and desenlace_norm == 'listo' -%}
+              {%- if texto_limpio | length > 0 -%}
+                {{- 'Respuesta: ' ~ texto_limpio -}}
+              {%- else -%}
+                {{- 'No pude confirmar si se hizo; revisa antes de repetir.' -}}
+              {%- endif -%}
+            {%- else -%}
+              {%- if desenlace_norm != 'listo' -%}
+                {%- set cabeza = 'No pude confirmar si se hizo; revisa antes de repetir.' -%}
+              {%- else -%}
+                {%- set cabeza = 'Lo mandé, pero no pude confirmarlo; revisa antes de repetir.' -%}
+              {%- endif -%}
+              {%- if (todos | length) > 0 -%}
+                {%- set linea1 = cabeza ~ ' Estado ahora: ' ~ (ns.estados | join(', ')) -%}
+              {%- else -%}
+                {%- set linea1 = cabeza -%}
+              {%- endif -%}
+              {%- if texto_limpio | length > 0 -%}
+                {{- linea1 ~ '\nRespuesta: ' ~ texto_limpio -}}
+              {%- else -%}
+                {{- linea1 -}}
+              {%- endif -%}
+            {%- endif -%}

@@ -1,0 +1,31 @@
+{
+  "metodo": "GET",
+  "ruta": "/v1/recordatorios",
+  "casos": [
+    {
+      "nombre": "con_datos",
+      "estado": 200,
+      "respuesta": {"contrato": 2, "servidor": 1700000000, "recordatorios": [{"ocurrencia": "0a1b2c3d:1700000600", "tipo": "recordatorio", "texto": "regar las plantas", "vencimiento": 1700000600, "estado": "pendiente", "pospuesto": false, "revision": 0}], "cerrados": [{"ocurrencia": "4e5f6a7b:1700000300", "vencimiento": 1700000300, "revision": 1, "motivo": "visto"}]}
+    },
+    {
+      "nombre": "sin_registro",
+      "estado": 401,
+      "texto": "unauthorized\n"
+    },
+    {
+      "nombre": "credencial_de_otro_rol",
+      "estado": 403,
+      "respuesta": {"error": "forbidden"}
+    },
+    {
+      "nombre": "apagado",
+      "estado": 404,
+      "texto": "404: Not Found"
+    },
+    {
+      "nombre": "archivo_ilegible",
+      "estado": 503,
+      "respuesta": {"error": "recordatorios_ilegibles"}
+    }
+  ]
+}

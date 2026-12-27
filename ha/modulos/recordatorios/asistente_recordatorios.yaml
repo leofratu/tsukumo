@@ -1,0 +1,61 @@
+# Recordatorios, alarmas y temporizadores de Asistente Core.
+#
+# Core calcula la hora y llama a este script cuando vence un recordatorio:
+#   POST /api/services/script/asistente_recordatorio_aviso?return_response
+#   {"mensaje": "..."}
+#
+# Core exige la respuesta explícita `{"entregado": true}` que devuelve este
+# script después de notify.send_message. Si la entidad del teléfono no existe,
+# está `unavailable`, la acción falla o no llega esa respuesta, Core lo trata
+# como no entregado y reintenta.
+#
+# El texto llega como dato y se usa solo dentro de una plantilla de mensaje
+# (`{{ mensaje }}`): HA lo inserta tal cual y no lo vuelve a interpretar como
+# plantilla. Por eso el texto puede traer comillas, llaves o saltos de línea
+# sin ejecutar nada.
+#
+# El destino sale de asistente_telefono en secrets.yaml (ver secrets.example.yaml)
+# y este es el único lugar del paquete que lo lee. Usa notify.send_message
+# porque propaga el error del push (500, 429, timeout) a Core, que reintenta;
+# el servicio viejo notify.mobile_app_* se traga ese error y pierde el aviso.
+
+script:
+  asistente_recordatorio_aviso:
+    alias: "Asistente: aviso de recordatorio"
+    description: >-
+      Manda al teléfono el aviso de un recordatorio, alarma o temporizador ya
+      vencido. Core pone la hora y el texto; este script solo entrega y
+      confirma la entrega.
+    mode: queued
+    max: 50
+    trace:
+      stored_traces: 0
+    fields:
+      mensaje:
+        name: Mensaje
+        description: "Texto que Core ya armó con la hora y el recordatorio."
+        required: true
+        selector:
+          text:
+            multiline: true
+    sequence:
+      - variables:
+          telefono: !secret asistente_telefono
+      - if:
+          - condition: template
+            value_template: >-
+              {{ states[telefono] is none or is_state(telefono, 'unavailable') }}
+        then:
+          - stop: "La entidad del teléfono no está disponible; Core reintenta."
+            error: true
+      - action: notify.send_message
+        target:
+          entity_id: "{{ telefono }}"
+        data:
+          title: "Tsukumo"
+          message: "{{ mensaje }}"
+      - variables:
+          entrega:
+            entregado: true
+      - stop: "Aviso entregado al teléfono."
+        response_variable: entrega

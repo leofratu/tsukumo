@@ -1,0 +1,28 @@
+# Entorno de entrenamiento de «Oye Jarvis». Python 3.12.
+# Versiones fijadas a las del venv de la corrida, salvo audiomentations: la
+# 0.40.0 exige numpy<2 y microwakeword pide numpy>=2. Dependencias directas de
+# la receta y de microwakeword.
+# microwakeword no se instala por pip: se usa el clon en PYTHONPATH.
+tensorflow==2.20.0
+datasets==2.21.0
+audiomentations==0.43.1
+mmap-ninja==0.9.0
+pyyaml==6.0.5
+numpy==2.2.6
+scipy==1.15.3
+webrtcvad-wheels==2.0.14.post1
+ai-edge-litert==2.5.0
+pymicro-features==2.0.2
+piper-tts==1.9.2
+soundfile==0.14.0
+tqdm==4.70.2
+librosa==0.10.2.post1
+# audio-metadata: el cuaderno oficial usa este commit para no fijar attrs.
+audio-metadata @ git+https://github.com/whatsnowplaying/audio-metadata@d4ebb238e6a401bb1a5aaaac60c9e2b3cb30929f
+# Mínimos de seguridad para dependencias transitivas. fsspec sigue en 2024.6.1
+# (datasets==2.21.0 pide <=2024.6.1) y pillow en 13.0.0 (última publicada):
+# ver wakeword/README.md, «Entorno aislado y avisos de seguridad».
+aiohttp>=3.14.5
+certifi>=2026.11.20
+httpx2>=2.18.2
+pillow>=13.0.0
